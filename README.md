@@ -52,6 +52,8 @@ uvicorn --factory app.main:create_app --port 8000
 curl -s -X POST localhost:8000/ask -H 'content-type: application/json' -d '{"question": "When was the British East India Company established?"}'
 ```
 
+Then open `http://localhost:8000/` for the study page (below).
+
 ```bash
 QA_MOCK_MODE=http_503 uvicorn --factory app.main:create_app --port 8000   # serve with a failing model
 ```
@@ -106,6 +108,23 @@ Input errors: `{"error": {"code", "message"}}`. Empty, whitespace-only or missin
 400 `empty_question`. Over 500 characters after whitespace normalising: 413
 `question_too_long`, with the length in the message. Malformed JSON, a non-object body or a
 non-string question: 422.
+
+## Study page (stretch)
+
+`app/static/index.html`: one static file, no framework, no build step, served at `/`. A
+labelled text box, an Ask button, the answer, and the numbered sources beneath it with the
+sentence used highlighted (yellow **and** bold). `no_answer` reads "I can't answer that"
+with the reason in plain words; `degraded` reads "Notice: the answer service is having
+trouble right now" and asks the student to check the passage.
+
+Accessibility, as checked with Playwright (headless Chromium) and a contrast calculation:
+body text 1.25 rem; every text colour pair at least 8:1 (body text 18.9:1, button 8.0:1,
+notice 17.2:1, highlight 15.1:1); a label on the text box and hint text tied to it with
+`aria-describedby`; fully keyboard-operable (Tab reaches the box then the button; Enter
+asks, Shift+Enter adds a line); a 4 px black outline plus yellow ring on focus; results
+announced through a `role="status"` live region; every state is named in words
+("Notice:", "Error:", "I can't answer that"), so colour is never the only signal. **Not
+tested** with a real screen reader or with an automated checker such as axe.
 
 ## Decisions
 

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study helper: ask a question</title>
+<style>
+  :root { --ink: #111; --paper: #fff; --accent: #0b4f9c; --line: #444; --warn-bg: #fff4d6; --warn-line: #7a4b00; --mark: #ffe58a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 1.25rem/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--paper); }
+  main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 .5rem; }
+  h2 { font-size: 1.5rem; margin: 2rem 0 .5rem; }
+  h3 { font-size: 1.25rem; margin: 0 0 .25rem; }
+  p.lead { margin-top: 0; }
+  label { display: block; font-weight: 700; margin: 1.5rem 0 .4rem; }
+  textarea { width: 100%; min-height: 6rem; font: inherit; color: var(--ink); background: var(--paper); padding: .6rem .75rem; border: 2px solid var(--line); border-radius: 6px; resize: vertical; }
+  .hint { margin: .3rem 0 0; font-size: 1.05rem; }
+  button { margin-top: 1rem; font: inherit; font-weight: 700; color: #fff; background: var(--accent); border: 2px solid var(--accent); border-radius: 6px; padding: .55rem 1.6rem; cursor: pointer; }
+  button[disabled] { background: #3d3d3d; border-color: #3d3d3d; cursor: wait; }
+  :focus-visible { outline: 4px solid #000; outline-offset: 3px; box-shadow: 0 0 0 7px #ffd400; }
+  .result { margin-top: 2rem; }
+  .notice { border: 3px solid var(--line); border-left-width: 10px; border-radius: 6px; padding: .75rem 1rem; }
+  .notice.warn { background: var(--warn-bg); border-color: var(--warn-line); }
+  .notice strong { display: block; }
+  .answer { font-size: 1.4rem; margin: .5rem 0 0; }
+  ol.sources { padding-left: 0; list-style: none; }
+  ol.sources li { border: 2px solid var(--line); border-radius: 6px; padding: .75rem 1rem; margin-bottom: 1rem; }
+  mark { background: var(--mark); color: var(--ink); font-weight: 700; padding: 0 .1em; }
+  .meta { font-size: 1rem; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ask a question about your reading</h1>
+  <p class="lead">Answers come only from the study material, and every answer shows the passage it came from.
+     If the material does not cover your question, you will be told so instead of getting a guess.</p>
+
+  <form id="ask-form" novalidate>
+    <label for="question">Your question</label>
+    <textarea id="question" name="question" maxlength="2000" aria-describedby="question-hint" required></textarea>
+    <p id="question-hint" class="hint">Up to 500 characters (<span id="count">0</span> used). Press Enter to ask, Shift+Enter for a new line.</p>
+    <button id="ask-button" type="submit">Ask</button>
+  </form>
+
+  <div id="status" class="visually-hidden" role="status" aria-live="polite"></div>
+  <section id="result" class="result" aria-labelledby="result-heading" hidden>
+    <h2 id="result-heading" tabindex="-1">Result</h2>
+    <div id="notice"></div>
+    <div id="sources-block" hidden>
+      <h2>Sources</h2>
+      <p class="meta">The sentence used for the answer is <mark>highlighted in bold</mark>.</p>
+      <ol id="sources" class="sources"></ol>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  const form = document.getElementById("ask-form");
+  const box = document.getElementById("question");
+  const button = document.getElementById("ask-button");
+  const count = document.getElementById("count");
+  const status = document.getElementById("status");
+  const result = document.getElementById("result");
+  const heading = document.getElementById("result-heading");
+  const notice = document.getElementById("notice");
+  const sourcesBlock = document.getElementById("sources-block");
+  const sources = document.getElementById("sources");
+
+  const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+
+  box.addEventListener("input", () => { count.textContent = box.value.trim().length; });
+  box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+
+  function show(title, body, warn) {
+    notice.replaceChildren();
+    const n = el("div", null, "notice" + (warn ? " warn" : ""));
+    n.append(el("strong", title));
+    for (const p of body) n.append(p);
+    notice.append(n);
+    result.hidden = false;
+    status.textContent = title;
+  }
+
+  function passageWithMark(text, sentence) {
+    const p = el("p");
+    const i = sentence ? text.indexOf(sentence) : -1;
+    if (i < 0) { p.textContent = text; return p; }
+    p.append(document.createTextNode(text.slice(0, i)), el("mark", sentence), document.createTextNode(text.slice(i + sentence.length)));
+    return p;
+  }
+
+  function render(data) {
+    sources.replaceChildren();
+    sourcesBlock.hidden = true;
+    const claim = (data.answer || "").replace(/\s*\[\d+\]/g, "").trim();
+    if (data.status === "answered") {
+      heading.textContent = "Answer";
+      show("Answer, based on the sources below:", [el("p", data.answer, "answer")], false);
+    } else if (data.status === "degraded") {
+      heading.textContent = "Best match from the source";
+      show("Notice: the answer service is having trouble right now.",
+           [el("p", "Here is the sentence from your study material that best matches your question. Read the full passage below to check it."),
+            el("p", data.answer, "answer")], true);
+    } else if (data.status === "no_answer") {
+      heading.textContent = "No answer found";
+      const why = data.meta && data.meta.reason === "model_declined"
+        ? "The passages I found do not contain the answer."
+        : "Your study material does not seem to cover this question.";
+      show("I can't answer that.", [el("p", why), el("p", "Try using words from your textbook, or ask your teacher.")], true);
+    }
+    if (data.citations && data.citations.length) {
+      for (const c of data.citations) {
+        const li = el("li");
+        li.append(el("h3", `Source [${c.id}]: ${c.title}`), passageWithMark(c.text, claim), el("p", `Passage ${c.passage_id}`, "meta"));
+        sources.append(li);
+      }
+      sourcesBlock.hidden = false;
+    }
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    button.disabled = true; button.textContent = "Asking…";
+    form.setAttribute("aria-busy", "true");
+    status.textContent = "Looking for an answer…";
+    try {
+      const r = await fetch("/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: box.value }) });
+      const data = await r.json();
+      if (!r.ok) {
+        heading.textContent = "Please check your question";
+        sources.replaceChildren(); sourcesBlock.hidden = true;
+        show("Error: " + (data.error ? data.error.message : "Something went wrong."), [], true);
+      } else {
+        render(data);
+      }
+    } catch (err) {
+      heading.textContent = "Could not reach the service";
+      sources.replaceChildren(); sourcesBlock.hidden = true;
+      show("Error: the study helper is not reachable. Please try again in a moment.", [], true);
+    } finally {
+      button.disabled = false; button.textContent = "Ask";
+      form.removeAttribute("aria-busy");
+    }
+  });
+})();
+</script>
+</body>
+</html>

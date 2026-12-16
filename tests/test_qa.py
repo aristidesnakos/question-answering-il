@@ -350,3 +350,12 @@ def test_retrieval_basics():
     assert hits[0].passage.id == "1-0" and 0.0 < hits[0].coverage <= 1.0
     assert idx.search(OFF_TOPIC) == []
     assert idx.search("the of and what") == []  # only stopwords
+
+
+def test_study_page_served_with_labelled_controls():
+    client = TestClient(create_app(service("ok")))
+    r = client.get("/")
+    assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+    html = r.text
+    assert '<label for="question">' in html and 'id="question"' in html
+    assert 'role="status"' in html and 'aria-live="polite"' in html
