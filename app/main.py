@@ -28,6 +28,7 @@ def _error(status: int, code: str, message: str, rid: str) -> JSONResponse:
 
 def create_app(service: QAService | None = None) -> FastAPI:
     if service is None:
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
         settings = Settings.from_env()
         t0 = time.perf_counter()
         passages, _ = load_squad(settings.data_path)
