@@ -1,5 +1,6 @@
 """Settings, read from environment variables. Defaults follow the brief, except
-min_score, which was recalibrated on the tuning half (see docs/results.md)."""
+min_score (recalibrated on the tuning half) and coverage_counts_unknown (an
+experiment that beat the specified coverage on held-out data). See docs/results.md."""
 from __future__ import annotations
 
 import os
@@ -19,7 +20,8 @@ class Settings:
     question_max_chars: int = 500
     top_k: int = 3
     candidates: int = 20
-    min_score: float = 0.4          # applies to coverage of the top hit (0..1)
+    min_score: float = 0.40         # coverage of the top hit (0..1); chosen on the tuning half, rule D4
+    coverage_counts_unknown: bool = True  # D8: words absent from the corpus count against coverage
     llm_timeout_s: float = 8.0
     llm_retries: int = 1
     llm_backoff_s: float = 0.2      # first retry waits this long, then doubles
@@ -41,6 +43,7 @@ class Settings:
             top_k=_env("QA_TOP_K", d.top_k, int),
             candidates=_env("QA_CANDIDATES", d.candidates, int),
             min_score=_env("QA_MIN_SCORE", d.min_score, float),
+            coverage_counts_unknown=_env("QA_COVERAGE_COUNTS_UNKNOWN", d.coverage_counts_unknown, lambda v: v.lower() in ("1", "true", "yes")),
             llm_timeout_s=_env("QA_LLM_TIMEOUT_S", d.llm_timeout_s, float),
             llm_retries=_env("QA_LLM_RETRIES", d.llm_retries, int),
             llm_backoff_s=_env("QA_LLM_BACKOFF_S", d.llm_backoff_s, float),

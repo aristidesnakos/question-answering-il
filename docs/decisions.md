@@ -38,3 +38,35 @@ One entry per decision, in the order made, with the alternative rejected.
 - **Decision:** for the pre-registered experiment, gap = (rank_score₁ − rank_score₂) / rank_score₁.
 - **Why:** BM25 scales vary with question length; a relative gap is comparable across questions.
 - **Rejected:** absolute BM25 gap.
+
+### D8. Count corpus-unknown words against coverage (deviation from the brief)
+- **Decision:** coverage's denominator includes each unique question word absent from the corpus, weighted by the corpus's highest idf. Default on (`QA_COVERAGE_COUNTS_UNKNOWN`), threshold re-chosen on tuning by D4 → 0.40.
+- **Why:** with known terms only, a question whose topic word is not in the corpus loses that word from the calculation and can get coverage 1.0 on generic words. Pre-registered leave-one-article-out test: refusal of out-of-corpus questions rose from 0.544 to 0.723 on held-out, and in-corpus answerable kept rose from 0.935 to 0.942.
+- **Rejected:** the brief's known-terms-only definition (still available with the flag set to false); a separate out-of-vocabulary-share signal (two signals, two thresholds, harder to explain).
+
+### D9. Score-gap signal not kept
+- **Decision:** the pre-registered top-1/top-2 gap signal is reported but not used.
+- **Why:** at the same answerable-kept rate it refuses 0.3 points more unanswerable questions than coverage alone. That is noise.
+- **Rejected:** keeping it because the first coded criterion said `true` (that criterion compared different operating points; see results.md).
+
+### D10. Untrusted model output falls back to the extractive answer
+- **Decision:** if the model's reply has no valid `[n]`, return `degraded` with the extractive sentence, not the model's text. If some markers are invalid, strip them and keep the answer.
+- **Why:** for a student with no teacher in the loop, an unsourced claim is worse than a plain quoted sentence. Partial stripping keeps useful answers that cite one wrong number.
+- **Rejected:** showing the model text with a warning (students skip warnings); refusing outright (the retrieved passage is still useful).
+
+### D11. Retry everything once, count breaker failures after retries
+- **Decision:** any LLMError or timeout is retried `retries` times with exponential backoff (0.2 s, then doubled); only the final failure counts toward the breaker; while open, calls fail at once with `circuit_open`.
+- **Why:** the brief asks for it, and one retry absorbs blips without hiding outages.
+- **Trade-off:** worst-case latency is (retries + 1) × timeout ≈ 16 s with defaults, longer than a student will wait. A real deployment should have one overall deadline per request and should not retry 429 without honouring Retry-After. Not built.
+
+### D12. Cache key is the normalised lowercased question; never cache degraded
+- **Why:** degraded is a temporary state; caching it would keep serving the fallback for 5 minutes after the model recovers. `no_answer` is cached because it depends only on the corpus and the model's judgement.
+- **Trade-off:** the key ignores corpus version (one corpus, in memory). In AWS the key must include the corpus version (README).
+
+### D13. Validate the request body by hand, not with a pydantic model
+- **Decision:** `/ask` reads raw JSON; missing or null `question` is treated as empty (400); malformed JSON, a non-object body, or a non-string question is 422.
+- **Why:** the brief wants a missing field to be 400, while FastAPI's model validation would make it 422; and the default 422 body echoes the input back, which would put the question into error logs or traces.
+- **Rejected:** a pydantic request model with a custom exception handler (more code to get the same codes).
+
+### D14. Measure memory with VmHWM in a fresh process
+- **Why:** `ru_maxrss` on Linux survives `execve`, so a child reports its parent's peak. Found because every checkpoint showed the same number.

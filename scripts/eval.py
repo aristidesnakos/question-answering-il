@@ -78,10 +78,10 @@ def retrieval(idx: BM25Index, qs: list[dict], rerank: bool) -> dict:
     return {"n": len(ans), **{f"recall@{k}": r3(v / len(ans)) for k, v in hits_at.items()}}
 
 
-def gate_features(idx: BM25Index, qs: list[dict]) -> list[dict]:
+def gate_features(idx: BM25Index, qs: list[dict], count_unknown: bool = False) -> list[dict]:
     rows = []
     for q in qs:
-        hits = idx.search(q["question"], top_k=3)
+        hits = idx.search(q["question"], top_k=3, count_unknown=count_unknown)
         cov = hits[0].coverage if hits else 0.0
         if len(hits) >= 2 and hits[0].rank_score > 0:
             gap = (hits[0].rank_score - hits[1].rank_score) / hits[0].rank_score
@@ -125,9 +125,46 @@ def gap_experiment(tune_rows: list[dict], held_rows: list[dict], baseline_t: flo
     t, g, m = best
     base = keep_refuse(held_rows, lambda r: r["coverage"] >= baseline_t)
     held = keep_refuse(held_rows, lambda r: r["coverage"] >= t and r["gap"] >= g)
+    # fairer comparison: baseline refusal at the same answerable-kept rate (linear interpolation on the held-out curve)
+    curve = sorted((keep_refuse(held_rows, lambda r, t=t: r["coverage"] >= t)["answerable_kept"],
+                    keep_refuse(held_rows, lambda r, t=t: r["coverage"] >= t)["unanswerable_refused"]) for t in GRID)
+    k = held["answerable_kept"]
+    matched = next((r0 + (r1 - r0) * (k - k0) / (k1 - k0) for (k0, r0), (k1, r1) in zip(curve, curve[1:]) if k0 <= k <= k1 and k1 > k0), None)
     return {"chosen": {"coverage_t": t, "gap_g": g}, "tuning": m, "held_out": held,
             "baseline_held_out": base,
-            "beats_baseline": bool(held["balanced_accuracy"] > base["balanced_accuracy"] and held["answerable_kept"] >= KEEP_FLOOR - 0.02)}
+            "baseline_refused_at_matched_kept": r3(matched) if matched is not None else None,
+            "beats_baseline_at_matched_kept": bool(matched is not None and held["unanswerable_refused"] - matched >= 0.02),
+            "beats_baseline_as_first_coded": bool(held["balanced_accuracy"] > base["balanced_accuracy"] and held["answerable_kept"] >= KEEP_FLOOR - 0.02)}
+
+
+def out_of_corpus(passages, tune: list[dict], held: list[dict]) -> dict:
+    """Leave one article out of the index; its answerable held-out questions should be refused.
+    Compared for coverage as specified (known terms only) and the count_unknown variant,
+    each with its threshold chosen on the tuning half by rule D4 (in-corpus)."""
+    full = BM25Index(passages)
+    out = {}
+    for variant, cu in (("known_terms_only", False), ("count_unknown", True)):
+        tr, hr = gate_features(full, tune, cu), gate_features(full, held, cu)
+        ok = [t for t in GRID if keep_refuse(tr, lambda r, t=t: r["coverage"] >= t)["answerable_kept"] >= KEEP_FLOOR]
+        t = max(ok) if ok else 0.0
+        refused = total = 0
+        by_article = {}
+        for art in sorted({p.id.split("-")[0] for p in passages}, key=int):
+            idx = BM25Index([p for p in passages if p.id.split("-")[0] != art])
+            qs = [q for q in held if not q["impossible"] and q["passage_id"].split("-")[0] == art]
+            rows = gate_features(idx, qs, cu)
+            r = sum(row["coverage"] < t for row in rows)
+            refused, total = refused + r, total + len(rows)
+            by_article[art] = r3(r / len(rows)) if rows else None
+        out[variant] = {"threshold": t, "out_of_corpus_n": total, "out_of_corpus_refused": r3(refused / total),
+                        "in_corpus_held_out": keep_refuse(hr, lambda r, t=t: r["coverage"] >= t),
+                        "refused_by_article_min_max": [min(v for v in by_article.values() if v is not None),
+                                                       max(v for v in by_article.values() if v is not None)]}
+    a, b = out["known_terms_only"], out["count_unknown"]
+    out["keep_variant"] = bool(b["out_of_corpus_refused"] - a["out_of_corpus_refused"] >= 0.10
+                               and a["in_corpus_held_out"]["answerable_kept"] - b["in_corpus_held_out"]["answerable_kept"] <= 0.03)
+    out["criterion"] = "keep variant if out-of-corpus refusal rises >= 0.10 and in-corpus answerable kept falls <= 0.03 (held-out)"
+    return out
 
 
 def degraded_quality(idx: BM25Index, qs: list[dict]) -> dict:
@@ -189,7 +226,8 @@ def ari_set(idx: BM25Index, threshold: float) -> dict:
         top1 = [(r, h[0]) for r, h in top1 if h and h[0].passage.id == r["passage_id"]]
         if top1:
             res["sentence_contains_gold"] = r3(sum(contains_gold(best_sentence(h.passage.text, r["question"]), [r.get("gold", "")]) for r, h in top1) / len(top1))
-    feats = gate_features(idx, [{"question": r["question"], "impossible": not r.get("answerable")} for r in rows])
+    feats = gate_features(idx, [{"question": r["question"], "impossible": not r.get("answerable")} for r in rows],
+                          Settings().coverage_counts_unknown)
     res["abstention_at_chosen"] = keep_refuse(feats, lambda f: f["coverage"] >= threshold)
     res["note"] = "Too small for conclusions; report only."
     return res
@@ -204,7 +242,15 @@ def footprint_child() -> None:
     from app.main import create_app
     from app.service import build_service
 
-    rss = lambda: resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024 * 1024 if sys.platform == "darwin" else 1024)
+    def rss() -> float:
+        """Peak resident memory of THIS process in MB. On Linux use VmHWM: ru_maxrss survives
+        execve, so a child started by a big parent would report the parent's peak."""
+        status = Path("/proc/self/status")
+        if status.exists():
+            for line in status.read_text().splitlines():
+                if line.startswith("VmHWM:"):
+                    return int(line.split()[1]) / 1024
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024 * 1024 if sys.platform == "darwin" else 1024)
     rss_imports = rss()
     passages, questions = load_squad(DATA)
     t0 = time.perf_counter()
@@ -221,13 +267,36 @@ def footprint_child() -> None:
             t = time.perf_counter()
             r = client.post("/ask", json={"question": q})
             lat.append((time.perf_counter() - t) * 1000)
-            s = r.json().get("status", f"http_{r.status_code}")
+            body = r.json()
+            s = body.get("status", f"http_{r.status_code}")
             st[s] = st.get(s, 0) + 1
+            st["cache_hits"] = st.get("cache_hits", 0) + bool(body.get("meta", {}).get("cached"))
         return lat, st
 
     client.get("/healthz")
     cold, st_cold = run()
     warm, st_warm = run()
+
+    # the same 1,000 questions straight into the service, no HTTP client, fresh cache
+    svc2 = build_service(passages, dataclasses.replace(Settings(), mock_mode="ok"), index=idx)
+
+    async def direct():
+        out = []
+        for _ in range(2):
+            lat = []
+            for q in sample:
+                t = time.perf_counter()
+                await svc2.ask(q)
+                lat.append((time.perf_counter() - t) * 1000)
+            out.append(lat)
+        return out
+
+    s_cold, s_warm = asyncio.run(direct())
+    noop = []
+    for _ in range(1000):
+        t = time.perf_counter()
+        client.get("/healthz")
+        noop.append((time.perf_counter() - t) * 1000)
     print(json.dumps({
         "peak_rss_mb_after_imports": round(rss_imports, 1),
         "peak_rss_mb_after_corpus_and_index": round(rss_loaded, 1),
@@ -236,6 +305,9 @@ def footprint_child() -> None:
         "requests": len(sample),
         "cold": {"p50_ms": round(percentile(cold, .5), 2), "p95_ms": round(percentile(cold, .95), 2), "statuses": st_cold},
         "warm": {"p50_ms": round(percentile(warm, .5), 2), "p95_ms": round(percentile(warm, .95), 2), "statuses": st_warm},
+        "service_only_cold": {"p50_ms": round(percentile(s_cold, .5), 3), "p95_ms": round(percentile(s_cold, .95), 3)},
+        "service_only_warm": {"p50_ms": round(percentile(s_warm, .5), 3), "p95_ms": round(percentile(s_warm, .95), 3)},
+        "http_client_overhead_healthz": {"p50_ms": round(percentile(noop, .5), 2), "p95_ms": round(percentile(noop, .95), 2)},
         "note": "in-process TestClient, mock mode ok, single client, sequential",
     }))
 
@@ -248,7 +320,7 @@ def footprint() -> dict:
 # ---------------------------------------------------------------- main
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", choices=["retrieval", "abstention", "degraded", "citations", "ari", "footprint"])
+    ap.add_argument("--only", choices=["retrieval", "abstention", "out_of_corpus", "degraded", "citations", "ari", "footprint"])
     ap.add_argument("--footprint-child", action="store_true")
     args = ap.parse_args()
     if args.footprint_child:
@@ -270,10 +342,14 @@ def main() -> None:
         report["retrieval_held_out_rerank_off"] = retrieval(idx, held, False)
         report["retrieval_tuning_rerank_on"] = retrieval(idx, tune, True)
     if want("abstention") or want("citations") or want("ari"):
-        tr, hr = gate_features(idx, tune), gate_features(idx, held)
+        cu = Settings().coverage_counts_unknown
+        tr, hr = gate_features(idx, tune, cu), gate_features(idx, held, cu)
         report["abstention"] = abstention(tr, hr)
+        report["abstention"]["coverage_counts_unknown"] = cu
         threshold = report["abstention"]["chosen_threshold"]
         report["gap_experiment"] = gap_experiment(tr, hr, threshold)
+    if want("out_of_corpus"):
+        report["out_of_corpus"] = out_of_corpus(passages, tune, held)
     if want("degraded"):
         report["degraded_quality_held_out"] = degraded_quality(idx, held)
     if want("citations"):

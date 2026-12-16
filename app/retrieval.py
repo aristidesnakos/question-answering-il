@@ -64,15 +64,22 @@ class BM25Index:
         # precompute the length part of the BM25 denominator per document
         self._norm = [k1 * (1 - b + b * dl / self.avgdl) if self.avgdl else k1 for dl in lengths]
         self.idf = {t: math.log(1 + (n - len(pl) + 0.5) / (len(pl) + 0.5)) for t, pl in self.postings.items()}
+        self.max_idf = max(self.idf.values(), default=0.0)
 
     def __len__(self) -> int:
         return len(self.passages)
 
-    def search(self, query: str, top_k: int = 3, rerank: bool = True, candidates: int = 20) -> list[Hit]:
-        terms = [t for t in dict.fromkeys(tokenize(query)) if t in self.postings]
+    def search(self, query: str, top_k: int = 3, rerank: bool = True, candidates: int = 20,
+               count_unknown: bool = False) -> list[Hit]:
+        """count_unknown: experiment. Query terms absent from the corpus count against
+        coverage with the corpus's highest idf, instead of being ignored."""
+        unique = list(dict.fromkeys(tokenize(query)))
+        terms = [t for t in unique if t in self.postings]
         if not terms:
             return []
         total_idf = sum(self.idf[t] for t in terms)
+        if count_unknown:
+            total_idf += self.max_idf * (len(unique) - len(terms))
         scores: dict[int, float] = defaultdict(float)
         matched: dict[int, float] = defaultdict(float)
         k1 = self.k1

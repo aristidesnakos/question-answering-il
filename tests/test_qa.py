@@ -5,6 +5,7 @@ behind httpx.MockTransport, or a small fake when a test needs exact control.
 """
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import logging
 
@@ -145,6 +146,17 @@ async def test_gate_uses_coverage_threshold():
     svc = build_service(TINY, fast_settings(min_score=0.99), llm=spy)
     r = await svc.ask("Did the Bastille absorb sunlight with chlorophyll?")
     assert r["status"] == "no_answer" and spy.calls == 0
+
+
+def test_unknown_words_count_against_coverage():
+    """One corpus word plus words the corpus has never seen: refuse (D8).
+    With coverage over known terms only, "europe" alone would give coverage 1.0."""
+    q = "What is the population of Europe today?"
+    spy = FakeLLM(error="would_degrade_if_called")
+    r = asyncio.run(build_service(TINY, fast_settings(), llm=spy).ask(q))
+    assert r["status"] == "no_answer" and spy.calls == 0
+    old = asyncio.run(build_service(TINY, fast_settings(coverage_counts_unknown=False), llm=spy).ask(q))
+    assert old["meta"]["top_coverage"] == 1.0
 
 
 # 5

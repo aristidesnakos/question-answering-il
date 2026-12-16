@@ -82,7 +82,7 @@ class QAService:
             return out
 
         s = self.settings
-        hits = self.index.search(q, top_k=s.top_k, candidates=s.candidates)
+        hits = self.index.search(q, top_k=s.top_k, candidates=s.candidates, count_unknown=s.coverage_counts_unknown)
         meta: dict = {"cached": False, "retrieved_passage_ids": [h.passage.id for h in hits],
                       "top_coverage": round(hits[0].coverage, 4) if hits else 0.0, "min_score": s.min_score}
 
