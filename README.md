@@ -18,6 +18,19 @@ asks for explanations from the source, not new content.
 
 ## Run it
 
+**One command on a Mac** (also works on Linux): finds Python 3.11+, creates `.venv`, installs
+the packages, runs the dataset check, tests, terminal demo and evaluation, starts the real
+server and checks it over HTTP, then prints a PASS/FAIL table and exits non-zero on any failure.
+
+```bash
+bash scripts/mac_test.sh
+```
+
+Options: `--quick` skips the 30 s full evaluation; `--serve` leaves the server running
+afterwards and opens the study page. Logs go to `.mac_test_logs/`.
+
+The steps it runs, one by one:
+
 Python 3.11+ (macOS's built-in `python3` is older; use one from python.org or Homebrew).
 Dependencies: fastapi, uvicorn, httpx, pytest, pytest-asyncio.
 
