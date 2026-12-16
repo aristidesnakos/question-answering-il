@@ -28,7 +28,7 @@ Gaps over 0.03 between prediction and result get an explanation.
 | 13 | Index build time | 0.3 s | 0.05–0.06 s | | over-predicted ~5×; one compiled regex is fast |
 | 14 | `/ask` p50 / p95, cold cache | 3 / 6 ms | 2.7–3.8 / 3.4–5.3 ms across runs | | |
 | 15 | `/ask` p50 / p95, warm cache | 1 / 2 ms | 2.0–2.9 / 2.9–3.8 ms | | **Gap.** The in-process HTTP client itself costs ≈2.5 ms (`GET /healthz` alone: p50 2.5 ms). Inside the service a cache hit takes 0.018 ms vs 0.64 ms cold. I under-estimated TestClient overhead. |
-| 16 | Out-of-corpus refusal, spec coverage | 0.25 | **0.544** | | **Gap, large.** Many questions keep a rare topic word that also occurs in another article, and the generic words often do not co-occur in one passage, so coverage falls more than I expected. Per-article refusal ranged 0.14 to 0.91. |
+| 16 | Out-of-corpus refusal, spec coverage | 0.25 | **0.544** | | **Gap, large.** I under-estimated how often the remaining question words are spread over several passages rather than found together in one. That is my guess at the cause; I did not check it. Per-article refusal ranged 0.14 to 0.91. |
 | 17 | Out-of-corpus refusal, unknown words counted | 0.60, in-corpus keep −0.03 or less | **0.723**, in-corpus keep **+0.007** (0.942 vs 0.935) | keep rule ✅ | better than predicted on both; the variant shifts the whole curve, so rule D4 picks 0.40 instead of 0.45 |
 
 ## Readings, with what each number does not show
@@ -92,3 +92,19 @@ reported the parent eval's peak (73.7 MB at every checkpoint). It now reads `VmH
 
 **Hand-labelled set (row 11).** `data/eval_ari.jsonl` holds two example lines I wrote.
 Any metric on it is meaningless until the product owner adds his own questions.
+
+## Proof that the tests can fail (mutation check)
+
+Each mutation was applied by hand, the suite run, and the file restored from a copy
+(`git status` clean and 24 passed afterwards).
+
+| # | Mutation | Tests that failed |
+|---|---|---|
+| 1 | Citation check accepts any cited number (`valid = cited`) | `test_citation_to_nonexistent_source_not_trusted`, `test_invalid_markers_stripped_when_a_valid_one_remains` (as an IndexError crash, not a clean assertion) |
+| 2 | Output with no valid citation is trusted (`if not valid` branch disabled) | `test_answer_without_citation_not_trusted`, `test_citation_to_nonexistent_source_not_trusted` (assertion: `answered` ≠ `degraded`) |
+| 3 | Breaker never opens | `test_breaker_opens_fails_fast_half_opens_and_closes`, `test_breaker_open_degrades_service_with_circuit_open` |
+| 4 | Breaker never goes half-open | `test_breaker_opens_fails_fast_half_opens_and_closes` |
+| 5 | Breaker counts every attempt instead of once after retries | `test_breaker_opens_fails_fast_half_opens_and_closes` |
+| 6a | Status check in `_store` removed | **none: survived.** Degraded results never reach `_store`, so that check is a redundant second guard. Not a test gap, but worth knowing. |
+| 6b | Degraded result written to the cache | `test_degraded_answers_not_cached`, `test_breaker_open_degrades_service_with_circuit_open` |
+| 7 | Question text logged in `/ask` | `test_question_text_never_logged` |
