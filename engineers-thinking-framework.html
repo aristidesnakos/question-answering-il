@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engineer's thinking framework</title>
+<meta name="claude:search" content="A personal interview-preparation tool that walks through seven stages of engineering thinking, from outcome to story, with a worked example, a live system-design practice timer, a clarifying-question bank, a trade-off sentence builder, a back-of-envelope capacity calculator with unit checks and an editable decision log. Calm teal and white layout with light and dark themes. Similar to a structured interview workbook or design-review checklist.">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0f1316);
+--panel:light-dark(#eef2f4,#182026);
+--ink:light-dark(#111417,#f1f4f6);
+--ink2:light-dark(#27313a,#d3dbe1);
+--line:light-dark(#4d5b66,#8d9ca8);
+--acc:light-dark(#0a4a52,#93dde4);
+--accink:light-dark(#ffffff,#0f1316);
+--band:light-dark(#0a3d44,#0c2a2f);
+--bandink:#ffffff;
+--warnbg:light-dark(#fff1cc,#2b2200);--warnline:light-dark(#7a4d00,#ffcf5c);
+--errbg:light-dark(#fde6e6,#2e1414);--errline:light-dark(#9b1c1c,#ff9e9e);
+--okbg:light-dark(#e3f4e6,#132817);--okline:light-dark(#1d5e2a,#8ee39f);
+--focus:light-dark(#b0005f,#ffb3dd)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{line-height:1.15;margin:0 0 .5em}
+h1{font-size:clamp(30px,4.5vw,44px);font-weight:800}
+h2{font-size:clamp(25px,3vw,32px);font-weight:750}
+h3{font-size:23px;font-weight:700}
+h4{font-size:20px;font-weight:700}
+p,li{max-width:72ch}
+a{color:var(--acc)}
+.band a{color:var(--bandink)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.band :focus-visible{outline-color:#ffd1ea}
+.skip{position:absolute;left:16px;top:-200px;background:var(--bg);color:var(--ink);padding:12px 16px;border:2px solid var(--ink);z-index:9}
+.skip:focus{top:12px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.band{background:var(--band);color:var(--bandink);padding:24px max(4vw,16px) 0}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-start;justify-content:space-between;max-width:1240px;margin:0 auto}
+.top p{margin:.2em 0 1em;font-size:18px}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.band button{background:transparent;color:var(--bandink);border:2px solid var(--bandink)}
+[role=tablist]{display:flex;flex-wrap:wrap;gap:4px;max-width:1240px;margin:8px auto 0}
+[role=tab]{font:inherit;font-weight:650;min-height:48px;padding:8px 16px;border:2px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;background:transparent;color:var(--bandink);cursor:pointer}
+[role=tab][aria-selected=true]{background:var(--bg);color:var(--ink);border-color:var(--bandink);box-shadow:inset 0 5px 0 var(--acc)}
+[role=tab][aria-selected=true]::before{content:"\25B8\00a0"}
+main{max-width:1240px;margin:0 auto;padding:28px max(4vw,16px) 48px}
+button,.btn{font:inherit;font-size:18px;font-weight:650;min-height:44px;padding:8px 16px;border-radius:8px;border:2px solid var(--acc);background:var(--acc);color:var(--accink);cursor:pointer}
+button.ghost{background:transparent;color:var(--acc)}
+input,textarea,select{font:inherit;font-size:18px;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:6px;padding:8px 10px;width:100%}
+input[type=checkbox]{width:24px;height:24px;margin:0;flex:none;accent-color:var(--acc)}
+textarea{min-height:3.4em;resize:vertical}
+::placeholder{color:var(--ink2);opacity:1}
+[readonly]{background:var(--panel)}
+[aria-invalid=true]{border-color:var(--errline);border-style:dashed;border-width:3px}
+label,.lab{display:block;font-weight:650;margin:0 0 4px}
+.f{margin:0 0 16px}
+.hint{color:var(--ink2);font-size:18px;margin:4px 0 0}
+.row{border:2px solid var(--line);border-radius:8px;padding:12px 16px 4px;margin:0 0 16px}
+.row legend,.row h4{font-weight:700;padding:0 6px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:0 16px}
+.guide{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+@media(min-width:900px){.guide{grid-template-columns:280px minmax(0,1fr)}}
+.stages ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.stages button{width:100%;text-align:left;display:flex;gap:10px;align-items:baseline;background:var(--bg);color:var(--ink);border:2px solid var(--line);font-weight:600}
+.stages button[aria-current=step]{border-width:4px;border-color:var(--acc);background:var(--panel)}
+.stages .st{display:block;font-weight:400;font-size:18px;color:var(--ink2)}
+.shape{flex:none;width:20px;height:20px;align-self:center}.shape svg,.key svg{display:block}.key{display:inline-flex;align-items:center;gap:4px;margin-right:12px}
+.card{background:var(--panel);border-radius:12px;padding:20px clamp(16px,3vw,28px);margin:16px 0}
+.q{font-size:22px;font-weight:600;max-width:60ch}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin:12px 0 20px}
+.box{border:2px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--bg)}
+.box.mis{border-style:dashed}
+.box h3{font-size:20px}
+.box ul{margin:0;padding-left:1.2em}
+.note{border-left:6px solid var(--acc);padding:8px 16px;margin:12px 0;background:var(--bg)}
+.msg{border-radius:8px;padding:10px 14px;margin:8px 0;border:2px solid}
+.msg.warn{background:var(--warnbg);border-color:var(--warnline);border-style:dashed}
+.msg.err{background:var(--errbg);border-color:var(--errline);border-width:3px}
+.msg.ok{background:var(--okbg);border-color:var(--okline)}
+.msg strong:first-child{margin-right:.3em}
+.derived{margin-top:8px}
+.derived ul{padding-left:1.2em}
+.check{border:2px solid var(--ink);border-radius:10px;padding:12px 16px;margin:16px 0;background:var(--bg)}
+.check legend{font-weight:700;padding:0 6px}
+.cb{display:flex;gap:12px;align-items:center;min-height:44px;font-weight:500;margin:0}
+.pn,.btns{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.ex .val{margin:0 0 12px;white-space:pre-wrap}
+.ex .row{border-style:solid}
+section.blk{margin:0 0 40px}
+.practice{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+@media(min-width:1000px){.practice{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
+.clock{font-size:clamp(64px,12vw,120px);font-weight:800;line-height:1;margin:8px 0;font-variant-numeric:tabular-nums}
+.phase{font-size:24px;font-weight:700;margin:0}
+.rule{font-size:20px;border:3px solid var(--acc);border-radius:8px;padding:10px 14px;background:var(--bg)}
+.phl{list-style:none;padding:0;margin:12px 0;display:grid;gap:8px}
+.phl li{display:grid;grid-template-columns:1.5em minmax(0,1fr) auto;gap:8px;align-items:center}
+.phl input{padding:6px 8px;width:4.5em}.phl li>span:last-child{white-space:nowrap}
+.qb details{border:2px solid var(--line);border-radius:8px;margin:0 0 8px;background:var(--bg)}
+.qb summary{cursor:pointer;padding:10px 14px;font-weight:700;min-height:44px}
+.qb ul{list-style:none;margin:0;padding:0 14px 10px}
+.out{font-size:20px;font-weight:600;border:2px solid var(--acc);border-radius:8px;padding:12px 16px;background:var(--bg);margin:12px 0}
+.calc .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px 20px}
+.calc .ig{border:2px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg)}
+.calc .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,9em);gap:8px}
+.lines{padding-left:1.4em}
+.lines li{margin:0 0 10px}
+.lines .n{white-space:nowrap;font-weight:700}
+.lines .u{font-style:italic}
+.vs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.big{font-size:28px;font-weight:800}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{border:2px solid var(--line);padding:6px;vertical-align:top;text-align:left}
+th{background:var(--panel)}
+td input,td textarea{font-size:18px}
+footer{border-top:3px solid var(--ink);margin-top:40px;padding-top:16px}
+[hidden]{display:none!important}
+@media(max-width:700px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border:2px solid var(--line);border-radius:8px;margin:0 0 12px;padding:8px}.stack td{display:block;border:0;padding:4px 0}.stack td::before{content:attr(data-l);display:block;font-weight:650}.stack tbody{display:block}.stack table,.stack{display:block}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<header class="band">
+ <div class="top">
+  <div>
+   <h1>Engineer's thinking framework</h1>
+   <p>Outcome first, then evidence and constraints, then options and decisions, then proof and the story.</p>
+  </div>
+  <div class="tools">
+   <button type="button" id="theme" aria-live="polite">Theme: system</button>
+   <button type="button" id="exportall">Export all as Markdown</button>
+   <button type="button" id="clearall">Clear everything</button>
+  </div>
+ </div>
+ <div role="tablist" aria-label="Modes">
+  <button role="tab" id="t-guide" aria-controls="p-guide">Guide</button>
+  <button role="tab" id="t-example" aria-controls="p-example">Worked example</button>
+  <button role="tab" id="t-practice" aria-controls="p-practice">Live design practice</button>
+  <button role="tab" id="t-log" aria-controls="p-log">Decision log</button>
+ </div>
+</header>
+
+<main id="main" tabindex="-1">
+ <div id="status" class="sr" aria-live="polite"></div>
+ <div id="statusbox"></div>
+
+ <section id="clearbox" class="msg err" hidden aria-labelledby="clear-h">
+  <h2 id="clear-h">Clear everything?</h2>
+  <p>This deletes every answer, the decision log, the question ticks and the calculator inputs from this browser. Export first if you want to keep them.</p>
+  <div class="btns"><button type="button" id="clearyes">Yes, clear all my answers</button><button type="button" class="ghost" id="clearno">Cancel</button></div>
+ </section>
+
+ <section id="exportbox" class="card" hidden aria-labelledby="exp-h">
+  <h2 id="exp-h" tabindex="-1">Everything as Markdown</h2>
+  <label for="exp-text">Markdown export (read-only; select and copy if the Copy button is blocked)</label>
+  <textarea id="exp-text" readonly rows="14"></textarea>
+  <div class="btns"><button type="button" id="exp-copy">Copy Markdown</button><button type="button" class="ghost" id="exp-close">Close export</button></div>
+ </section>
+
+ <!-- GUIDE -->
+ <section id="p-guide" role="tabpanel" aria-labelledby="t-guide" tabindex="-1">
+  <div class="guide">
+   <nav class="stages" aria-label="Stages">
+    <h2 class="sr">Stages</h2>
+    <p id="prog"></p>
+    <ol id="stagelist"></ol>
+    <p class="hint" id="shapekey"></p>
+   </nav>
+   <div>
+    <div class="f"><label for="g-problem">The problem I am working on</label>
+     <textarea id="g-problem" data-path="problem" rows="2" placeholder="For example: design a hint service for a maths practice app"></textarea></div>
+    <article class="card" id="stagecard" aria-labelledby="stage-h"></article>
+    <fieldset class="check" id="stagecheck">
+     <legend>Before you move on from this stage</legend>
+     <label class="cb"><input type="checkbox" id="chk-ask"> Did I ask a clarifying question?</label>
+     <label class="cb"><input type="checkbox" id="chk-cost"> Did I state a cost?</label>
+     <label class="cb"><input type="checkbox" id="chk-evid"> Can I show evidence?</label>
+     <p class="hint" id="chk-count">0 of 3 checked. These reset each time you open a stage.</p>
+    </fieldset>
+    <div class="pn"><button type="button" id="prev" class="ghost">Previous stage</button><button type="button" id="next">Next stage</button></div>
+   </div>
+  </div>
+ </section>
+
+ <!-- EXAMPLE -->
+ <section id="p-example" role="tabpanel" aria-labelledby="t-example" tabindex="-1" hidden>
+  <h2>Worked example: the take-home</h2>
+  <p class="note">Task: a question-answering system over an open dataset; about 60 minutes of scope; shortcuts expected; a front end is optional; a model can be mocked; it must show what an answer was based on, handle failures gracefully, and discuss a theoretical AWS design. Read-only. “Not recorded” means the source notes do not say.</p>
+  <div id="exlist" class="ex"></div>
+ </section>
+
+ <!-- PRACTICE -->
+ <section id="p-practice" role="tabpanel" aria-labelledby="t-practice" tabindex="-1" hidden>
+  <h2>Live design practice</h2>
+  <div class="practice">
+   <section class="card blk" aria-labelledby="h-timer">
+    <h3 id="h-timer">Interview timer</h3>
+    <p class="phase" id="ph-name"></p>
+    <p class="clock" id="clock" role="timer" aria-labelledby="ph-name">05:00</p>
+    <p class="rule" id="ph-rule"></p>
+    <div class="btns"><button type="button" id="t-start">Start</button><button type="button" class="ghost" id="t-next">Next phase</button><button type="button" class="ghost" id="t-reset">Reset timer</button></div>
+    <h4>Phases and minutes</h4>
+    <ol class="phl" id="phl"></ol>
+    <p class="hint">Durations are chosen defaults; change them to fit the interview. A change applies to a phase when it starts or on reset.</p>
+    <div id="t-live" class="sr" aria-live="assertive"></div>
+    <div class="f"><label for="pr-notes">Scratch notes</label><textarea id="pr-notes" data-path="notes" rows="4"></textarea></div>
+   </section>
+   <section class="blk qb" aria-labelledby="h-qb">
+    <h3 id="h-qb">Clarifying-question bank</h3>
+    <p id="qb-total"></p>
+    <div id="qb"></div>
+    <button type="button" class="ghost" id="qb-reset">Untick all questions</button>
+   </section>
+  </div>
+
+  <section class="card blk" aria-labelledby="h-tb">
+   <h3 id="h-tb">Trade-off sentence builder</h3>
+   <div class="grid2">
+    <div class="f"><label for="tb-x">X: what I chose</label><input id="tb-x" data-path="tb.x"></div>
+    <div class="f"><label for="tb-y">Y: the real alternative</label><input id="tb-y" data-path="tb.y"></div>
+    <div class="f"><label for="tb-z">Z: because (the reason)</label><input id="tb-z" data-path="tb.z"></div>
+    <div class="f"><label for="tb-w">W: what it costs (required)</label><input id="tb-w" data-path="tb.w" aria-describedby="tb-msg"></div>
+   </div>
+   <p class="out" id="tb-out" aria-live="polite"></p>
+   <div id="tb-msg"></div>
+   <div class="btns"><button type="button" id="tb-copy">Copy sentence</button><button type="button" class="ghost" id="tb-add">Add to decision log</button></div>
+  </section>
+
+  <section class="blk calc" aria-labelledby="h-calc">
+   <h3 id="h-calc">Back-of-envelope calculator</h3>
+   <p class="msg warn"><strong>Cautionary example:</strong> 3,000,000 submissions in one hour is 3,000,000 / 3,600 = about 833 per second, not 1,250.</p>
+   <p>Every input carries a source: given (stated by the task), chosen (I picked it) or assumed (not verified). Defaults other than total users are placeholders, not facts. Imagine Learning's page states about 18 million students and 2 million teachers (imaginelearning.com/imagine-ai, read 15 Dec 2026). The daily active share is unknown: state it aloud as an assumption.</p>
+   <div class="btns"><button type="button" class="ghost" id="pre-3m">Load the 3,000,000-in-one-hour case</button><button type="button" class="ghost" id="pre-def">Load the student-scale placeholders</button></div>
+   <div class="in" id="calc-in"></div>
+   <h4 style="margin-top:20px">Steps, each with its unit</h4>
+   <div id="calc-warn" aria-live="polite"></div>
+   <ol class="lines" id="calc-lines"></ol>
+   <div class="card">
+    <div class="f"><label for="c-guess">Before looking: my own estimate of peak requests per second</label>
+     <input id="c-guess" data-path="guess" inputmode="decimal" aria-describedby="c-guess-out"></div>
+    <div id="c-guess-out"></div>
+   </div>
+   <h4>Grading and interactive Q&amp;A scale differently</h4>
+   <div class="vs" id="calc-vs"></div>
+  </section>
+ </section>
+
+ <!-- LOG -->
+ <section id="p-log" role="tabpanel" aria-labelledby="t-log" tabindex="-1" hidden>
+  <h2>Decision log</h2>
+  <p>One row per decision. A row with an empty cost is marked “Cost missing” and exported with that mark.</p>
+  <div class="btns">
+   <button type="button" id="log-add">Add row</button>
+   <button type="button" class="ghost" id="log-imp-ex">Import worked-example rows</button>
+   <button type="button" class="ghost" id="log-imp-g">Import Guide stage 5 decisions</button>
+   <button type="button" class="ghost" id="log-copy">Copy log as Markdown</button>
+  </div>
+  <div class="stack" id="logtbl"></div>
+  <div class="f" style="margin-top:20px"><label for="log-md">Markdown of the log (read-only)</label><textarea id="log-md" readonly rows="8"></textarea></div>
+ </section>
+
+ <footer>
+  <h2>Notes</h2>
+  <p id="storenote"><strong>Saving:</strong> your typed answers are kept in this browser only, as a convenience. Another browser, device or private window starts empty, and the store can be emptied at any time. Use “Export all as Markdown” to keep a copy. Nothing is sent anywhere; there is no analytics or tracking.</p>
+  <h3>Predictions recorded before building (16 Dec 2026)</h3>
+  <ul>
+   <li>(a) With the page, on a new problem in 15 minutes: 4 of 7 stages completed (Outcome to Options), with Decision partly done.</li>
+   <li>(b) The three accessibility checks most likely to fail first: contrast of hint and placeholder text; horizontal overflow at 375 px from the decision-log table and calculator lines; focus lost or invisible when switching tabs or stages.</li>
+  </ul>
+  <p id="pred-outcome"><strong>Outcome of (b), checked 16 Dec 2026:</strong> none of the three predicted failures appeared in automated checks. Lowest text contrast was 8.8:1 in light and 10.8:1 in dark; nothing overflowed at 320, 375, 640 or 1280 px; every Tab stop showed a focus ring. The failure that did appear was not predicted: the address <code>#log</code> matched an element id, so opening that link started keyboard focus in the middle of the page. It is fixed. Prediction (a) can only be measured by you.</p>
+ </footer>
+</main>
+
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o));
+const KEY='etf.v1';
+
+/* ---------- data shapes ---------- */
+const COLS={
+ evidence:[{k:'belief',label:'What the evaluator must believe'},{k:'artifact',label:'Artifact that proves it'}],
+ constraints:[{k:'text',label:'Constraint'},{k:'kind',label:'Type',type:'select',opts:['given','chosen','assumed']},{k:'verify',label:'How I would verify it (for assumed)'}],
+ options:[{k:'decision',label:'Decision it belongs to'},{k:'option',label:'Option'},{k:'cost',label:'What this option costs'}],
+ decision:[{k:'x',label:'X: I chose'},{k:'y',label:'Y: over'},{k:'z',label:'Z: because'},{k:'w',label:'W: it costs (required)'}],
+ proof:[{k:'metric',label:'Metric'},{k:'prediction',label:'Prediction (before measuring)'},{k:'result',label:'Result'},{k:'gap',label:'Gap'},{k:'explanation',label:'Explanation of the gap'}]
+};
+const blankRow=c=>Object.fromEntries(COLS[c].map(x=>[x.k,x.type==='select'?x.opts[0]:'']));
+const freshStages=()=>({
+ outcome:{requested:'',who:'',cost:'',sentence:'',frozen:false},
+ evidence:{rows:[blankRow('evidence')]},
+ constraints:{rows:[blankRow('constraints')]},
+ options:{rows:[blankRow('options'),blankRow('options')]},
+ decision:{rows:[blankRow('decision')]},
+ proof:{rows:[blankRow('proof')],notes:'',checks:{before:false,arith:false,units:false}},
+ story:{walk:'',weakness:'',next:''}
+});
+const CALC_DEF={users:'18,000,000',active:'10',rpu:'5',hour:'20',peak:'2',cache:'20',lat:'3',limit:'',limitUnit:'s',drain:'4',
+ kinds:{users:'given',active:'assumed',rpu:'assumed',hour:'assumed',peak:'assumed',cache:'assumed',lat:'assumed',limit:'assumed',drain:'chosen'}};
+const fresh=()=>({problem:'',cur:0,stages:freshStages(),log:[],asked:{},tb:{x:'',y:'',z:'',w:''},calc:clone(CALC_DEF),guess:'',dur:[5,20,10,5],notes:'',theme:'system'});
+function merge(a,b){if(b==null||typeof b!==typeof a||Array.isArray(a)!==Array.isArray(b))return a;if(Array.isArray(a)||typeof a!=='object')return b;for(const k of Object.keys(b))a[k]=k in a?merge(a[k],b[k]):b[k];return a}
+let S=fresh(), saveOk=true;
+try{const raw=localStorage.getItem(KEY);if(raw)S=merge(fresh(),JSON.parse(raw))}catch(e){saveOk=false}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));saveOk=true}catch(e){saveOk=false}
+ $('#storenote').innerHTML=saveOk?$('#storenote').innerHTML.replace(/<strong>Saving is not available.*?<\/strong> ?/,''):'<strong>Saving is not available in this browser right now; export before you close.</strong> '+$('#storenote').innerHTML.replace(/<strong>Saving is not available.*?<\/strong> ?/,'')}
+const getP=(o,p)=>p.split('.').reduce((a,k)=>a==null?a:a[k],o);
+function setP(o,p,v){const ks=p.split('.');const last=ks.pop();const t=ks.reduce((a,k)=>a[k],o);t[last]=v}
+function say(t,html){$('#status').textContent='';setTimeout(()=>$('#status').textContent=t,30);$('#statusbox').innerHTML=html||`<p class="msg ok"><strong>Done:</strong>${esc(t)}</p>`}
+
+/* ---------- worked example ---------- */
+const DEC=[
+ ['Retrieval method','BM25','vector search','it runs on a small laptop, is explainable and gives a baseline','missed paraphrases and over-rewarded common words'],
+ ['Model','a mock model','a local model','the brief allows it and it runs anywhere','an evaluation that says nothing about real answer quality'],
+ ['Unsure questions','refusing','guessing','a wrong answer to a student is the costliest outcome','refusing some answerable questions'],
+ ['Citations','cite or do not show','showing uncited answers','an answer without a verifiable source is not trusted','downgrading a correct answer that forgets to cite'],
+ ['Failures','degrading','returning an error','a cited sentence from the top passage beats an error page','lower quality, and the caller must read the status field'],
+ ['Cache','an exact-match cache','a similar-question cache','a near match can return the answer to a different question','fewer cache hits'],
+ ['Order of work','evaluation first','code first','it defines “good” before building','a slower start'],
+ ['Logging','not logging question text','logging it','this is a student-facing product','harder debugging']];
+const EX={
+ outcome:{requested:'A question-answering system over an open dataset; about 60 minutes of scope; shortcuts expected; front end optional; model can be mocked; must show what an answer was based on, handle failures gracefully, and discuss a theoretical AWS design.',
+  who:'A student studying. Assumed: the product framing is mine; the brief names no user.',
+  cost:'High: no teacher stands between the student and a wrong answer.',
+  sentence:'A student studying gets an answer with its source passage, or an honest “I can’t answer that”; a wrong answer is costly because no teacher stands between the student and it.',frozen:true},
+ evidence:{rows:['A README decisions table','Evaluation numbers with a held-out split','One test per failure mode','A list of known limits','A record of how AI was used'].map(a=>({belief:'',artifact:a}))},
+ constraints:{rows:[
+  ...['About 60 minutes of scope','No paid model key needed; a mock is acceptable','Screen share','AI tools allowed, but must be explained'].map(t=>({text:t,kind:'given',verify:''})),
+  ...['SQuAD 2.0 (has gold answers and unanswerable questions)','Hand-written BM25 search','No real model at all; the model is mocked','Student-facing study Q&A','Front end last'].map(t=>({text:t,kind:'chosen',verify:''})),
+  {text:'My Mac has 8 GB of RAM (I wrote “a gigabyte”)',kind:'assumed',verify:'Confirm'},{text:'A 500 MB peak-memory target',kind:'assumed',verify:''}]},
+ options:{rows:DEC.flatMap(d=>[{decision:d[0],option:d[1],cost:d[4]},{decision:d[0],option:d[2],cost:''}])},
+ decision:{rows:DEC.map(d=>({x:d[1],y:d[2],z:d[3],w:d[4]}))},
+ proof:{rows:[['Recall@1'],['Recall@3'],['Degraded-answer quality'],['Abstention','','Close to a coin flip','','SQuAD 2.0’s unanswerable questions are written to look on-topic.'],['Peak memory']].map(r=>({metric:r[0],prediction:r[1]||'',result:r[2]||'',gap:r[3]||'',explanation:r[4]||''})),
+  notes:'Predict recall@1, recall@3, degraded-answer quality, abstention and memory before measuring. Tune thresholds on one half of the questions and report on the other half. Break the citation check and the circuit breaker on purpose to prove the tests can fail.',checks:{before:true,arith:false,units:false}},
+ story:{walk:'Frame\nPipeline diagram\nRun one question and show the source\nSwitch the mock into failure modes and show degrading\nRead the evaluation honestly\nAWS in one paragraph (theory only)\nWhat I would do next',
+  weakness:'Abstention on SQuAD 2.0 performed close to a coin flip, because its unanswerable questions are written to look on-topic.',next:''}
+};
+
+/* ---------- field rendering ---------- */
+const fid=(pre,p)=>pre+'-'+p.replace(/\./g,'-');
+function fld(o){
+ if(o.ro)return `<div class="f"><span class="lab">${esc(o.label)}</span><p class="val">${o.val?esc(o.val):'<em>Not recorded in the source notes.</em>'}</p></div>`;
+ const id=fid(o.pre,o.path), d=o.hint?` aria-describedby="${id}-h"`:'', ro=o.readonly?' readonly':'';
+ let c;
+ if(o.type==='select')c=`<select id="${id}" data-path="${o.path}"${d}>${o.opts.map(x=>`<option${x===o.val?' selected':''}>${x}</option>`).join('')}</select>`;
+ else if(o.type==='area')c=`<textarea id="${id}" data-path="${o.path}" rows="${o.rows||2}"${d}${ro}>${esc(o.val)}</textarea>`;
+ else c=`<input id="${id}" data-path="${o.path}" value="${esc(o.val)}"${d}${ro}>`;
+ return `<div class="f"><label for="${id}">${esc(o.label)}</label>${c}${o.hint?`<p class="hint" id="${id}-h">${o.hint}</p>`:''}</div>`;
+}
+function rows(c,p,arr,ro,pre,noun){
+ return arr.map((r,i)=>{
+  const inner=`<div class="grid2">${COLS[c].map(col=>fld({...col,type:col.type||(col.k==='z'||col.k==='w'||col.k==='explanation'||col.k==='cost'?'area':'text'),path:`${p}.${i}.${col.k}`,val:r[col.k],ro,pre})).join('')}</div>`;
+  return ro?`<div class="row"><h4>${noun} ${i+1}</h4>${inner}</div>`
+   :`<fieldset class="row"><legend>${noun} ${i+1}</legend>${inner}<p><button type="button" class="ghost" data-act="del" data-c="${c}" data-p="${p}" data-i="${i}">Remove ${noun.toLowerCase()} ${i+1}</button></p></fieldset>`;
+ }).join('')+(ro?'':`<button type="button" data-act="add" data-c="${c}" data-p="${p}">Add ${noun.toLowerCase()}</button>`);
+}
+const sentence=r=>`I chose ${r.x.trim()} over ${r.y.trim()} because ${r.z.trim().replace(/[.]$/,'')}. It costs ${r.w.trim().replace(/[.]$/,'')}.`;
+const filled=r=>Object.entries(r).some(([k,v])=>k!=='kind'&&String(v).trim());
+const full=(r,ks)=>ks.every(k=>String(r[k]||'').trim());
+
+/* ---------- stages ---------- */
+const STAGES=[
+{id:'outcome',name:'Outcome',tag:'ask first',q:'What exactly was requested, who is it for, and what does a wrong result cost them?',
+ good:['One sentence names the user, what they get, and what a wrong result costs them.','It is frozen before any design talk starts.','Anything assumed, such as who the user is, is labelled as assumed.'],
+ mistake:'Starting to design before the user and the cost of being wrong are fixed. I switched from teachers to students mid-discussion.',
+ render:(d,p,ro,pre)=>fld({label:'What exactly was requested',path:p+'.requested',val:d.requested,ro,pre,type:'area'})+
+  fld({label:'Who it is for',path:p+'.who',val:d.who,ro,pre})+
+  fld({label:'What a wrong result costs them',path:p+'.cost',val:d.cost,ro,pre,type:'area'})+
+  fld({label:'Outcome in one sentence',path:p+'.sentence',val:d.sentence,ro,pre,type:'area',rows:3,readonly:d.frozen,hint:d.frozen?'Frozen. Unfreeze only if a new fact changes the user or the cost.':'Freeze it once it names the user and the cost.'})+
+  (ro?'':`<button type="button" class="ghost" data-act="freeze" aria-pressed="${d.frozen}">${d.frozen?'Unfreeze the outcome':'Freeze the outcome'}</button>`),
+ derived:d=>{const n=(d.sentence.match(/[.!?](\s|$)/g)||[]).length;const out=[];
+  if(d.sentence.trim()&&n>1)out.push(`<p class="msg warn"><strong>Check:</strong>This reads as ${n} sentences. Aim for one.</p>`);
+  out.push(`<p>${d.frozen?'● Frozen':'○ Not frozen yet'}.</p>`);return out.join('')},
+ status:d=>!filled(d)||(!d.requested&&!d.who&&!d.cost&&!d.sentence)?0:(full(d,['who','cost','sentence'])&&d.frozen?2:1)},
+{id:'evidence',name:'Evidence',q:'What must the evaluator believe about me when it ends, and what artifact proves each belief?',
+ good:['Each belief is paired with one artifact the evaluator can open or run.','Measured results beat adjectives.','Limits are listed, not hidden.'],
+ mistake:'Claiming qualities such as “robust” or “scalable” with no artifact the evaluator can check.',
+ render:(d,p,ro,pre)=>rows('evidence',p+'.rows',d.rows,ro,pre,'Belief'),
+ derived:d=>{const ok=d.rows.filter(r=>full(r,['belief','artifact'])).length, half=d.rows.filter(r=>filled(r)&&!full(r,['belief','artifact'])).length;
+  return `<p>${ok} belief${ok===1?'':'s'} paired with an artifact.</p>`+(half?`<p class="msg warn"><strong>Check:</strong>${half} row${half===1?' has':'s have'} a belief or an artifact but not both.</p>`:'')},
+ status:d=>!d.rows.some(filled)?0:d.rows.some(r=>full(r,['belief','artifact']))?2:1},
+{id:'constraints',name:'Constraints',q:'What are the constraints, and is each one given, chosen or assumed?',
+ good:['Given: stated by the task. Chosen: I picked it and can change it. Assumed: I have not verified it.','Every assumption has a way to verify it.','Chosen constraints are said out loud as choices.'],
+ mistake:'Treating an assumption as a given.',
+ render:(d,p,ro,pre)=>rows('constraints',p+'.rows',d.rows,ro,pre,'Constraint'),
+ derived:d=>{const live=d.rows.filter(r=>r.text.trim());const c=k=>live.filter(r=>r.kind===k).length;const unv=live.filter(r=>r.kind==='assumed'&&!r.verify.trim()).length;
+  return `<p>Given: ${c('given')}. Chosen: ${c('chosen')}. Assumed: ${c('assumed')}.</p>`+(unv?`<p class="msg warn"><strong>Check:</strong>${unv} assumption${unv===1?' has':'s have'} no way to verify yet. Say it aloud as an assumption.</p>`:'')},
+ status:d=>{const live=d.rows.filter(r=>r.text.trim());return !live.length?0:(live.length>=2?2:1)}},
+{id:'options',name:'Options',q:'For each major decision, what are at least two real alternatives, and what does each cost?',
+ good:['Each decision has at least two options a sensible engineer might pick.','Every option has a cost, including the one you like.','The options differ in what they cost, not only in name.'],
+ mistake:'Presenting one option as if it were the only one, so there is nothing to trade off.',
+ render:(d,p,ro,pre)=>rows('options',p+'.rows',d.rows,ro,pre,'Option'),
+ derived:d=>{const g={};d.rows.filter(r=>r.option.trim()).forEach(r=>{const k=r.decision.trim()||'(no decision named)';(g[k]=g[k]||[]).push(r)});const ks=Object.keys(g);
+  if(!ks.length)return '<p>No options yet.</p>';
+  return '<ul>'+ks.map(k=>{const n=g[k].length,nc=g[k].filter(r=>!r.cost.trim()).length;return `<li>${n>=2?'Enough:':'Too few:'} ${esc(k)}: ${n} option${n===1?'':'s'}${n<2?'. <strong>Add a real alternative.</strong>':''}${nc?` ${nc} without a cost.`:''}</li>`}).join('')+'</ul>'},
+ status:d=>{const live=d.rows.filter(r=>r.option.trim());if(!live.length)return 0;const g={};live.forEach(r=>g[r.decision.trim()]=(g[r.decision.trim()]||0)+1);return Object.values(g).every(n=>n>=2)?2:1}},
+{id:'decision',name:'Decision',q:'For each decision: I chose X over Y because Z. It costs W.',
+ good:['One sentence per decision, said in under ten seconds.','The cost W is real and specific, not “none”.','Y is an option you actually considered at stage 4.'],
+ mistake:'Stating the choice and the benefit, but not what it costs.',
+ render:(d,p,ro,pre)=>rows('decision',p+'.rows',d.rows,ro,pre,'Decision'),
+ derived:d=>{const live=d.rows.filter(filled);if(!live.length)return '<p>No decisions yet.</p>';
+  return '<h4>Your decision sentences</h4><ul>'+live.map(r=>{const miss=['x','y','z','w'].filter(k=>!r[k].trim());
+   if(!miss.length)return `<li>● Accepted: ${esc(sentence(r))}</li>`;
+   return `<li class="msg err"><strong>Not accepted:</strong>missing ${miss.map(k=>k.toUpperCase()).join(', ')}${miss.includes('w')?'. A decision without a cost is not accepted.':'.'}</li>`}).join('')+'</ul>'},
+ status:d=>{const live=d.rows.filter(filled);return !live.length?0:live.every(r=>full(r,['x','y','z','w']))?2:1}},
+{id:'proof',name:'Proof',q:'How will I know it works, and what do I predict before I measure?',
+ good:['Each prediction is written down before the measurement.','Each gap between prediction and result has an explanation.','The arithmetic and the units are checked twice.'],
+ mistake:'Measuring before predicting, so every result looks expected; and not re-checking arithmetic and units.',
+ render:(d,p,ro,pre)=>rows('proof',p+'.rows',d.rows,ro,pre,'Metric')+
+  fld({label:'Method notes (splits, deliberate breakages)',path:p+'.notes',val:d.notes,ro,pre,type:'area',rows:3})+
+  (ro?'':`<fieldset class="row"><legend>Checks</legend>${[['before','I wrote each prediction before measuring'],['arith','I re-did the arithmetic'],['units','The units match on both sides of every line']].map(([k,l])=>`<label class="cb"><input type="checkbox" data-path="${p}.checks.${k}"${d.checks[k]?' checked':''}> ${l}</label>`).join('')}</fieldset>`),
+ derived:d=>{const n=s=>{const v=parseFloat(String(s).replace(/,/g,''));return isFinite(v)?v:null};
+  const g=d.rows.filter(r=>n(r.prediction)!=null&&n(r.result)!=null).map(r=>{const a=n(r.prediction),b=n(r.result);return `<li>${esc(r.metric||'Metric')}: result − prediction = ${fmt(b)} − ${fmt(a)} = ${fmt(b-a)}${a?` (${fmt((b-a)/Math.abs(a)*100)}% of the prediction)`:''}</li>`});
+  const late=d.rows.filter(r=>r.result.trim()&&!r.prediction.trim()).length;
+  return (g.length?`<h4>Computed gaps</h4><ul>${g.join('')}</ul>`:'')+(late?`<p class="msg warn"><strong>Check:</strong>${late} metric${late===1?' has':'s have'} a result but no prediction.</p>`:'')},
+ status:d=>{const live=d.rows.filter(filled);return !live.length&&!d.notes.trim()?0:live.some(r=>full(r,['metric','prediction']))&&d.checks.before?2:1}},
+{id:'story',name:'Story',q:'How do I tell it in 10 minutes, which weakness do I volunteer first, and what is the one next step?',
+ good:['A walkthrough order the listener can follow, one step per line.','The weakness comes early, from you, with what you learned.','Exactly one next step, with why it is first.'],
+ mistake:'Telling the build in the order it happened, and saving the weakness until someone finds it.',
+ render:(d,p,ro,pre)=>fld({label:'10-minute walkthrough order (one step per line)',path:p+'.walk',val:d.walk,ro,pre,type:'area',rows:7})+
+  fld({label:'The weakness I volunteer first',path:p+'.weakness',val:d.weakness,ro,pre,type:'area'})+
+  fld({label:'The one next step I would take',path:p+'.next',val:d.next,ro,pre,type:'area'}),
+ derived:d=>{const n=d.walk.split('\n').filter(s=>s.trim()).length;return n?`<p>${n} steps in 10 minutes is about ${fmt(10/n)} minutes each.</p>`:''},
+ status:d=>!filled(d)?0:full(d,['walk','weakness','next'])?2:1}
+];
+const SV=n=>`<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8" fill="${n===2?'currentColor':'none'}" stroke="currentColor" stroke-width="2.5"/>${n===1?'<path d="M10 2a8 8 0 0 1 0 16z" fill="currentColor"/>':''}</svg>`;
+const SH=[SV(0),SV(1),SV(2)], STXT=['empty','started','answered'];
+
+/* ---------- guide ---------- */
+function drawStageList(){
+ const st=STAGES.map(s=>s.status(S.stages[s.id]));
+ $('#prog').textContent=`${st.filter(x=>x===2).length} of 7 stages answered. You are on stage ${S.cur+1}.`;
+ $('#stagelist').innerHTML=STAGES.map((s,i)=>`<li><button type="button" data-stage="${i}"${i===S.cur?' aria-current="step"':''}><span class="shape" aria-hidden="true">${SH[st[i]]}</span><span>${i+1}. ${s.name}<span class="st">${STXT[st[i]]}${i===S.cur?', current':''}</span></span></button></li>`).join('');
+}
+function drawStage(focus){
+ const s=STAGES[S.cur], d=S.stages[s.id];
+ $('#stagecard').innerHTML=`<h2 id="stage-h" tabindex="-1">Stage ${S.cur+1} of 7: ${s.name}${s.tag?` (${s.tag})`:''}</h2>
+ <p class="q">${esc(s.q)}</p>
+ <div class="cols"><div class="box"><h3>What good looks like</h3><ul>${s.good.map(g=>`<li>${esc(g)}</li>`).join('')}</ul></div>
+ <div class="box mis"><h3>Common mistake</h3><p>${esc(s.mistake)}</p></div></div>
+ <h3>My answer</h3>${s.render(d,'stages.'+s.id,false,'g')}
+ <div class="derived" id="g-derived" aria-live="polite">${s.derived(d)}</div>`;
+ ['chk-ask','chk-cost','chk-evid'].forEach(i=>$('#'+i).checked=false);chkCount();
+ $('#prev').disabled=S.cur===0;$('#next').disabled=S.cur===6;
+ $('#prev').textContent=S.cur?`Previous: ${STAGES[S.cur-1].name}`:'Previous stage';
+ $('#next').textContent=S.cur<6?`Next: ${STAGES[S.cur+1].name}`:'Next stage';
+ drawStageList();markInvalid();
+ if(focus)$('#stage-h').focus();
+}
+function markInvalid(){
+ if(STAGES[S.cur].id!=='decision')return;
+ S.stages.decision.rows.forEach((r,i)=>{const el=$('#'+fid('g',`stages.decision.rows.${i}.w`));if(el)el.setAttribute('aria-invalid',filled(r)&&!r.w.trim()?'true':'false')});
+}
+function chkCount(){const n=$$('#stagecheck input:checked').length;$('#chk-count').textContent=`${n} of 3 checked. These reset each time you open a stage.`}
+function goStage(i){S.cur=Math.max(0,Math.min(6,i));save();drawStage(true)}
+
+/* ---------- example ---------- */
+function drawExample(){
+ $('#exlist').innerHTML=STAGES.map((s,i)=>`<article class="card" aria-labelledby="ex-h-${i}">
+  <h3 id="ex-h-${i}">Stage ${i+1} of 7: ${s.name}</h3><p class="q">${esc(s.q)}</p>
+  ${s.render(EX[s.id],'ex.'+s.id,true,'x')}<div class="derived">${s.derived(EX[s.id])}</div>
+  <button type="button" data-act="copyex" data-i="${i}">Copy stage ${i+1} (${s.name}) into the guide</button></article>`).join('');
+}
+let undo=null;
+function copyEx(i){const s=STAGES[i];undo={id:s.id,data:clone(S.stages[s.id])};S.stages[s.id]=clone(EX[s.id]);save();drawStage(false);
+ say(`Stage ${i+1}, ${s.name}, copied into the guide.`,`<p class="msg ok"><strong>Done:</strong>Stage ${i+1} (${s.name}) copied into the guide, replacing what was there. <button type="button" class="ghost" id="undo">Undo copy</button> <button type="button" class="ghost" data-goto="${i}">Open it in the guide</button></p>`)}
+
+/* ---------- tabs ---------- */
+const TABS=['guide','example','practice','log'];
+function showTab(name,focusTab){
+ if(!TABS.includes(name))name='guide';
+ TABS.forEach(t=>{const on=t===name;$('#t-'+t).setAttribute('aria-selected',on);$('#t-'+t).tabIndex=on?0:-1;$('#p-'+t).hidden=!on});
+ if(location.hash!=='#'+name)history.replaceState(null,'','#'+name);
+ if(focusTab)$('#t-'+name).focus();
+}
+$('[role=tablist]').addEventListener('click',e=>{const b=e.target.closest('[role=tab]');if(b)showTab(b.id.slice(2))});
+$('[role=tablist]').addEventListener('keydown',e=>{const i=TABS.indexOf(document.activeElement.id.slice(2));if(i<0)return;let j=null;
+ if(e.key==='ArrowRight')j=(i+1)%4;else if(e.key==='ArrowLeft')j=(i+3)%4;else if(e.key==='Home')j=0;else if(e.key==='End')j=3;
+ if(j!=null){e.preventDefault();showTab(TABS[j],true)}});
+addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
+
+/* ---------- generic input binding ---------- */
+document.addEventListener('input',e=>{
+ const el=e.target,p=el.dataset&&el.dataset.path;if(!p)return;
+ setP(S,p,el.type==='checkbox'?el.checked:el.value);save();
+ if(p.startsWith('stages.')){const s=STAGES[S.cur];$('#g-derived').innerHTML=s.derived(S.stages[s.id]);drawStageList();markInvalid()}
+ if(p.startsWith('tb.'))drawTB();
+ if(p.startsWith('calc.')||p==='guess')drawCalc(false);
+ if(p.startsWith('log.'))drawLogDerived();
+});
+document.addEventListener('change',e=>{const el=e.target;if(el.dataset&&el.dataset.path&&(el.tagName==='SELECT'||el.type==='checkbox'))el.dispatchEvent(new Event('input',{bubbles:true}))});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const a=b.dataset.act;
+ if(b.dataset.stage!=null)return goStage(+b.dataset.stage);
+ if(b.dataset.goto!=null){showTab('guide');return goStage(+b.dataset.goto)}
+ if(b.id==='undo'&&undo){S.stages[undo.id]=undo.data;undo=null;save();drawStage(false);return say('Copy undone.')}
+ if(a==='add'){const arr=getP(S,b.dataset.p);arr.push(blankRow(b.dataset.c));save();drawStage(false);const f=$('#'+fid('g',`${b.dataset.p}.${arr.length-1}.${COLS[b.dataset.c][0].k}`));f&&f.focus();return}
+ if(a==='del'){const arr=getP(S,b.dataset.p);arr.splice(+b.dataset.i,1);if(!arr.length)arr.push(blankRow(b.dataset.c));save();drawStage(false);say('Row removed.');$('#stage-h').focus();return}
+ if(a==='freeze'){const d=S.stages.outcome;d.frozen=!d.frozen;save();drawStage(false);$('[data-act=freeze]').focus();return say(d.frozen?'Outcome frozen.':'Outcome unfrozen.')}
+ if(a==='copyex')return copyEx(+b.dataset.i);
+ if(a==='logdel'){S.log.splice(+b.dataset.i,1);save();drawLog();say('Log row deleted.');$('#log-add').focus();return}
+});
+$('#prev').onclick=()=>goStage(S.cur-1);$('#next').onclick=()=>goStage(S.cur+1);
+$('#stagecheck').addEventListener('change',chkCount);
+
+/* ---------- copy helper ---------- */
+async function copyText(t,ta,what){
+ try{await navigator.clipboard.writeText(t);say(`${what} copied to the clipboard.`)}
+ catch(e){if(ta){ta.focus();ta.select()}say(`Copy was blocked here. The ${what.toLowerCase()} is selected: press Ctrl+C or Cmd+C.`,`<p class="msg warn"><strong>Copy blocked:</strong>the ${esc(what.toLowerCase())} is selected in its box. Press Ctrl+C or Cmd+C.</p>`)}
+}
+
+/* ---------- timer ---------- */
+const PH=[
+ {name:'Questions only',rule:'Ask questions only. No design, no boxes, no technology names. Write the outcome sentence once you have enough.'},
+ {name:'Design',rule:'Sketch the simplest design that meets the frozen outcome. Say each choice out loud.'},
+ {name:'Trade-offs',rule:'For each major choice: I chose X over Y because Z. It costs W. Name the failure modes and how it scales.'},
+ {name:'Wrap-up',rule:'Restate the outcome, the biggest risk, how you would measure success, and the one next step.'}];
+const T={i:0,left:S.dur[0]*60,run:false,end:0,id:null,done:false};
+const mmss=s=>`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+function announce(t){$('#t-live').textContent='';setTimeout(()=>$('#t-live').textContent=t,30)}
+function drawTimer(){
+ $('#ph-name').textContent=T.done?'Time is up':`Phase ${T.i+1} of 4: ${PH[T.i].name}`;
+ $('#clock').textContent=mmss(T.left);
+ $('#ph-rule').textContent=T.done?'Wrap up now: outcome, risk, measure, next step.':PH[T.i].rule;
+ $('#t-start').textContent=T.run?'Pause':(T.left<S.dur[T.i]*60&&!T.done?'Resume':'Start');
+ $('#phl').innerHTML=PH.map((p,i)=>`<li><span aria-hidden="true">${i===T.i&&!T.done?SV(1):i<T.i||T.done?SV(2):SV(0)}</span><span>${i+1}. ${p.name}${i===T.i&&!T.done?' (now)':i<T.i||T.done?' (done)':''}</span><span><label class="sr" for="dur-${i}">Minutes for ${p.name}</label><input id="dur-${i}" inputmode="numeric" value="${S.dur[i]}" data-dur="${i}"> min</span></li>`).join('');
+}
+function tick(){const left=Math.max(0,Math.ceil((T.end-Date.now())/1000));if(left!==T.left){T.left=left;if(left===60)announce(`One minute left in ${PH[T.i].name}.`);$('#clock').textContent=mmss(left)}if(left<=0)nextPhase()}
+function stop(){clearInterval(T.id);T.id=null;T.run=false}
+function nextPhase(){
+ if(T.i<3){T.i++;T.left=S.dur[T.i]*60;if(T.run)T.end=Date.now()+T.left*1000;announce(`Phase ${T.i+1} of 4: ${PH[T.i].name}. ${S.dur[T.i]} minutes. ${PH[T.i].rule}`)}
+ else{stop();T.left=0;T.done=true;announce('Time is up. Wrap up now.')}
+ drawTimer();
+}
+$('#t-start').onclick=()=>{if(T.done)return;if(T.run){stop();T.left=Math.max(0,Math.ceil((T.end-Date.now())/1000));announce('Timer paused.')}else{T.end=Date.now()+T.left*1000;T.id=setInterval(tick,250);T.run=true;announce(`Timer running. Phase ${T.i+1} of 4: ${PH[T.i].name}. ${PH[T.i].rule}`)}drawTimer()};
+$('#t-next').onclick=()=>nextPhase();
+$('#t-reset').onclick=()=>{stop();T.i=0;T.done=false;T.left=S.dur[0]*60;announce('Timer reset to phase 1, Questions only.');drawTimer()};
+$('#phl').addEventListener('change',e=>{const i=e.target.dataset.dur;if(i==null)return;const old=S.dur[i],v=Math.max(1,Math.min(120,Math.round(+e.target.value)||old));S.dur[i]=v;save();if(+i===T.i&&!T.run&&!T.done&&T.left===old*60)T.left=v*60;drawTimer();$('#dur-'+i).focus()});
+
+/* ---------- question bank ---------- */
+const QB={
+ Users:['Who is the primary user: a student, a teacher, an administrator or a parent?','What is that person doing at the moment they use this?','What does a wrong, missing or late result cost them?','Which devices and networks do they use?','Are there reading-level or accessibility needs?'],
+ Data:['What data exists today, where does it live, and who owns it?','How fresh must it be?','How big is it today, and how fast does it grow?','Is there labelled data to evaluate against?','Which quality or format problems are already known?'],
+ Scale:['How many users in total, and what share is active on a busy day?','When is the busiest hour, and how sharp is the peak?','Is the work interactive (a person waits) or can it be queued?','What latency will the user accept?','Are there rate limits on a model or a third-party API?'],
+ Failure:['What happens when the model or a dependency is down?','Is a partial or slower answer acceptable, or must it refuse?','Which failure is worst: a wrong answer, no answer, or a slow one?','How would we detect a bad answer in production?','What is the rollback path?'],
+ Privacy:['Are the users minors, and which student-privacy rules and contracts apply?','What may we store, for how long, and who can see it?','May student text be sent to a third-party model?','Do we need to log the questions, or can we avoid storing them?','Who must approve this use of data?'],
+ Success:['Which metric says this worked after a month?','What is the baseline today?','What result would make us roll it back?','Who decides it is good enough?','What is out of scope for the first version?']};
+function drawQB(keepOpen){
+ const open=keepOpen?$$('#qb details[open]').map(d=>d.dataset.t):[];
+ let tot=0,ask=0;
+ $('#qb').innerHTML=Object.entries(QB).map(([t,qs])=>{const n=qs.filter((_,i)=>S.asked[t+i]).length;tot+=qs.length;ask+=n;
+  return `<details data-t="${t}"${open.includes(t)?' open':''}><summary>${esc(t)}: ${n} of ${qs.length} asked</summary><ul>${qs.map((q,i)=>`<li><label class="cb"><input type="checkbox" data-q="${t+i}"${S.asked[t+i]?' checked':''}> ${esc(q)}</label></li>`).join('')}</ul></details>`}).join('');
+ $('#qb-total').textContent=`${ask} of ${tot} questions ticked as asked. Six themes: users, data, scale, failure, privacy, success.`;
+}
+$('#qb').addEventListener('change',e=>{const k=e.target.dataset.q;if(!k)return;S.asked[k]=e.target.checked;save();const id=k;drawQB(true);const el=$(`[data-q="${id}"]`);el&&el.focus()});
+$('#qb-reset').onclick=()=>{S.asked={};save();drawQB(true);say('All questions unticked.')};
+
+/* ---------- trade-off builder ---------- */
+function tbOk(){return full(S.tb,['x','y','z','w'])}
+function drawTB(){
+ const t=S.tb,miss=['x','y','z','w'].filter(k=>!t[k].trim());
+ $('#tb-out').textContent=miss.length?`I chose ${t.x.trim()||'X'} over ${t.y.trim()||'Y'} because ${t.z.trim()||'Z'}. It costs ${t.w.trim()||'W'}.`:sentence(t);
+ $('#tb-w').setAttribute('aria-invalid',(t.x||t.y||t.z)&&!t.w.trim()?'true':'false');
+ $('#tb-msg').innerHTML=!miss.length?'<p class="msg ok"><strong>Accepted:</strong>all four parts are present.</p>':miss.includes('w')&&(t.x||t.y||t.z)?'<p class="msg err"><strong>Not accepted:</strong>add W, the cost. A trade-off without a cost is not a trade-off.</p>':`<p class="hint">Missing: ${miss.map(k=>k.toUpperCase()).join(', ')}.</p>`;
+}
+$('#tb-copy').onclick=()=>{if(!tbOk()){drawTB();$('#'+'tb-'+['x','y','z','w'].find(k=>!S.tb[k].trim())).focus();return say('Not copied: fill X, Y, Z and W first.')}copyText(sentence(S.tb),null,'Sentence')};
+$('#tb-add').onclick=()=>{if(!tbOk()){drawTB();$('#'+'tb-'+['x','y','z','w'].find(k=>!S.tb[k].trim())).focus();return say('Not added: fill X, Y, Z and W first.')}
+ const t=S.tb;S.log.push({decision:'',chosen:t.x,rejected:t.y,why:t.z,cost:t.w,evidence:''});save();drawLog();say('Added to the decision log as a new row.')};
+
+/* ---------- calculator ---------- */
+const CI=[
+ {k:'users',label:'Total users',unit:'users',note:'About 18 million students per the company page; teachers excluded.'},
+ {k:'active',label:'Share active on the day',unit:'%',note:'Unknown. State it aloud as an assumption.'},
+ {k:'rpu',label:'Requests per active user per day',unit:'requests per user per day'},
+ {k:'hour',label:'Share of daily requests in the busiest hour',unit:'%'},
+ {k:'peak',label:'Peak factor within that hour',unit:'× the hour’s average'},
+ {k:'cache',label:'Cache hit rate',unit:'%'},
+ {k:'lat',label:'Model latency',unit:'seconds per call'},
+ {k:'limit',label:'Model rate limit (leave blank if unknown)',unit:'calls',sel:true},
+ {k:'drain',label:'Grading: hours allowed to clear a queued batch',unit:'hours'}];
+function drawCalcInputs(){
+ const c=S.calc;
+ $('#calc-in').innerHTML=CI.map(x=>`<div class="ig"><label for="c-${x.k}">${esc(x.label)}</label>
+  <div class="pair"><input id="c-${x.k}" data-path="calc.${x.k}" inputmode="decimal" value="${esc(c[x.k])}" aria-describedby="c-${x.k}-u">
+  ${x.sel?`<span><label class="sr" for="c-limitUnit">Rate limit unit</label><select id="c-limitUnit" data-path="calc.limitUnit"><option value="s"${c.limitUnit==='s'?' selected':''}>per second</option><option value="min"${c.limitUnit==='min'?' selected':''}>per minute</option></select></span>`
+  :`<span><label class="sr" for="c-${x.k}-k">Source of ${esc(x.label.toLowerCase())}</label><select id="c-${x.k}-k" data-path="calc.kinds.${x.k}">${['given','chosen','assumed'].map(o=>`<option${c.kinds[x.k]===o?' selected':''}>${o}</option>`).join('')}</select></span>`}</div>
+  <p class="hint" id="c-${x.k}-u">Unit: ${esc(x.unit)}.${x.sel?` Source: <select id="c-limit-k" data-path="calc.kinds.limit" aria-label="Source of model rate limit">${['given','chosen','assumed'].map(o=>`<option${c.kinds.limit===o?' selected':''}>${o}</option>`).join('')}</select>`:''}${x.note?' '+esc(x.note):''}</p></div>`).join('');
+}
+function fmt(n){if(!isFinite(n))return String(n);const a=Math.abs(n);return n.toLocaleString('en-US',{maximumFractionDigits:a>=1000?0:a>=10?1:2})}
+const num=v=>{const s=String(v??'').replace(/[,\s_]/g,'');if(s==='')return NaN;return Number(s)};
+function calc(c){
+ const v=Object.fromEntries(CI.map(x=>[x.k,num(c[x.k])]));const W=[],N=[],L=[];
+ const req=['users','active','rpu','hour','peak','cache','lat','drain'];
+ const lab=k=>CI.find(x=>x.k===k).label;
+ req.forEach(k=>{if(isNaN(v[k]))W.push(`${lab(k)} is blank or not a number.`);else if(v[k]<0)W.push(`${lab(k)} is negative, which is impossible.`)});
+ ['active','hour','cache'].forEach(k=>{if(v[k]>100)W.push(`${lab(k)} is ${fmt(v[k])}%. More than 100% is impossible.`)});
+ if(W.length)return {W,N,L,ok:false};
+ const r={};
+ r.active=v.users*v.active/100; L.push(['Active users on the day','total users × share active',`${fmt(v.users)} users × ${fmt(v.active)}%`,r.active,'active users per day']);
+ r.daily=r.active*v.rpu; L.push(['Daily requests','active users × requests per active user',`${fmt(r.active)} users × ${fmt(v.rpu)} requests per user per day`,r.daily,'requests per day']);
+ r.hourReq=r.daily*v.hour/100; L.push(['Busiest-hour requests','daily requests × share in busiest hour',`${fmt(r.daily)} requests per day × ${fmt(v.hour)}%`,r.hourReq,'requests per hour']);
+ r.avg=r.hourReq/3600; L.push(['Average requests per second in that hour','hour requests ÷ 3,600 seconds per hour',`${fmt(r.hourReq)} ÷ 3,600`,r.avg,'requests per second']);
+ r.peak=r.avg*v.peak; L.push(['Peak requests per second','average × peak factor',`${fmt(r.avg)} × ${fmt(v.peak)}`,r.peak,'requests per second']);
+ r.calls=r.peak*(1-v.cache/100); L.push(['Model calls per second','peak × (1 − cache hit rate)',`${fmt(r.peak)} × (1 − ${fmt(v.cache)}%)`,r.calls,'model calls per second']);
+ r.inflight=r.calls*v.lat; L.push(['Concurrent requests in flight (Little’s law)','model calls per second × latency in seconds',`${fmt(r.calls)} calls per second × ${fmt(v.lat)} seconds`,r.inflight,'requests in flight at once']);
+ if(!isNaN(v.limit)){
+  if(v.limit<0)W.push('The rate limit is negative, which is impossible.');
+  else{r.limitS=c.limitUnit==='min'?v.limit/60:v.limit;
+   if(c.limitUnit==='min')L.push(['Rate limit converted to per second','limit per minute ÷ 60 seconds per minute',`${fmt(v.limit)} ÷ 60`,r.limitS,'calls per second']);
+   if(r.limitS===0)W.push('A rate limit of 0 allows no model calls at all.');
+   else{r.util=r.calls/r.limitS*100;L.push(['Share of the rate limit used at peak','model calls per second ÷ limit per second',`${fmt(r.calls)} ÷ ${fmt(r.limitS)}`,r.util,'% of the limit']);
+    if(r.util>100)W.push(`Model calls at peak are ${fmt(r.util/100)}× the rate limit. Queue, batch, cache more, degrade, or raise the limit.`)}}}
+ r.drainRate=v.drain>0?r.hourReq/(v.drain*3600):NaN;
+ if(v.peak<1)W.push(`A peak factor of ${fmt(v.peak)} puts the peak below the average, which is inconsistent. Use 1 or more.`);
+ if(v.peak>3600)W.push('A peak factor above 3,600 would send more than the whole hour’s requests in one second.');
+ if(r.active>0&&r.peak>r.active)W.push(`Peak of ${fmt(r.peak)} requests per second is more than the ${fmt(r.active)} active users: each would have to send more than one request every second. Check the inputs.`);
+ if(v.drain===0)W.push('A grading window of 0 hours means the batch can never be cleared.');
+ if([v.users,v.active,v.rpu,v.hour].some(x=>x===0))N.push('A zero input makes every later line zero. Check that is intended.');
+ if(v.cache===100)N.push('A 100% cache hit rate means zero model calls. In practice the first request for anything misses, so 100% is not plausible for open questions.');
+ if(v.peak===1)N.push('A peak factor of 1 assumes requests are perfectly even across the hour.');
+ return {W,N,L,r,v,ok:true};
+}
+function drawCalc(){
+ const o=calc(S.calc);
+ $('#calc-warn').innerHTML=o.W.map(w=>`<p class="msg err"><strong>Warning:</strong>${esc(w)}</p>`).join('')+o.N.map(w=>`<p class="msg warn"><strong>Note:</strong>${esc(w)}</p>`).join('');
+ $('#calc-lines').innerHTML=o.ok?o.L.map(l=>`<li><strong>${esc(l[0])}</strong> = ${esc(l[1])}<br>= ${esc(l[2])} = <span class="n">${fmt(l[3])}</span> <span class="u">${esc(l[4])}</span></li>`).join(''):'<li>Fix the warning above to see the steps.</li>';
+ const g=num(S.guess);let gh='';
+ if(o.ok&&!isNaN(g)){const t=o.r.peak;if(t===0&&g===0)gh='<p class="msg ok"><strong>Match:</strong>both are 0.</p>';else if(t===0)gh='<p class="msg warn"><strong>Differs:</strong>the computed peak is 0.</p>';else{const ratio=g/t,pct=(ratio-1)*100;
+  let why='';[[60,'per minute'],[3600,'per hour'],[1/60,'per second where per minute was meant'],[1/3600,'per second where per hour was meant']].forEach(([f,u])=>{if(Math.abs(ratio/f-1)<0.15)why=` It is about ${fmt(f>=1?f:1/f)}× ${f>=1?'too high':'too low'}: likely a figure ${u} used as per second.`});
+  gh=Math.abs(pct)<=10?`<p class="msg ok"><strong>Match:</strong>within 10% of the computed ${fmt(t)} per second.</p>`:`<p class="msg warn"><strong>Differs:</strong>your ${fmt(g)} is ${fmt(Math.abs(pct))}% ${pct>0?'above':'below'} the computed ${fmt(t)} per second. Re-do the division and check the units.${why}</p>`}}
+ $('#c-guess-out').innerHTML=gh;
+ const v=S.calc.drain;
+ $('#calc-vs').innerHTML=`<div class="box"><h4>Interactive Q&amp;A: a person is waiting</h4><p>Size for the peak and the latency. A queue adds wait time the student sees.</p>
+  ${o.ok?`<p><span class="big">${fmt(o.r.peak)}</span> requests per second at peak, <span class="big">${fmt(o.r.inflight)}</span> in flight at once.</p>`:''}<p>Protect with caching, degrading and timeouts.</p></div>
+  <div class="box mis"><h4>Grading: queueable, batch</h4><p>Size for the deadline, not the peak. A queue absorbs the spike; cost per job matters more than latency.</p>
+  ${o.ok&&isFinite(o.r.drainRate)?`<p>The same busiest hour cleared over ${esc(v)} hours: <span class="big">${fmt(o.r.drainRate)}</span> jobs per second, = ${fmt(o.r.hourReq)} ÷ (${esc(v)} × 3,600).</p>`:''}</div>`;
+}
+$('#pre-3m').onclick=()=>{Object.assign(S.calc,{users:'3,000,000',active:'100',rpu:'1',hour:'100',peak:'1',cache:'0'});S.guess='';save();drawCalcInputs();drawCalc();$('#c-guess').value='';say('Loaded: 3,000,000 submissions in one hour. Expect about 833 per second.')};
+$('#pre-def').onclick=()=>{S.calc=clone(CALC_DEF);save();drawCalcInputs();drawCalc();say('Loaded the student-scale placeholders.')};
+
+/* ---------- decision log ---------- */
+const LC=[['decision','Decision'],['chosen','Chosen'],['rejected','Rejected'],['why','Why'],['cost','Cost'],['evidence','Evidence']];
+function drawLog(){
+ if(!S.log.length){$('#logtbl').innerHTML='<p class="note">The log is empty. Add a row, import the worked example, or import your Guide stage 5 decisions.</p>';drawLogDerived();return}
+ $('#logtbl').innerHTML=`<table><caption class="sr">Decision log</caption><thead><tr>${LC.map(c=>`<th scope="col">${c[1]}</th>`).join('')}<th scope="col">Row</th></tr></thead><tbody>${S.log.map((r,i)=>`<tr>${LC.map(([k,l])=>`<td data-l="${l}"><textarea rows="2" id="log-${i}-${k}" data-path="log.${i}.${k}" aria-label="Row ${i+1}: ${l}">${esc(r[k])}</textarea>${k==='cost'?`<p class="hint" id="log-${i}-cm"></p>`:''}</td>`).join('')}<td data-l="Row"><button type="button" class="ghost" data-act="logdel" data-i="${i}">Delete row ${i+1}</button></td></tr>`).join('')}</tbody></table>`;
+ drawLogDerived();
+}
+function drawLogDerived(){
+ S.log.forEach((r,i)=>{const m=$(`#log-${i}-cm`),el=$(`#log-${i}-cost`);if(!m)return;const bad=filled(r)&&!String(r.cost).trim();m.textContent=bad?'Cost missing.':'';el.setAttribute('aria-invalid',bad?'true':'false')});
+ $('#log-md').value=logMd();
+}
+const cell=s=>String(s??'').replace(/\\/g,'\\\\').replace(/\|/g,'\\|').replace(/\s*\r?\n\s*/g,' ').trim();
+function logMd(){
+ const h='| '+LC.map(c=>c[1]).join(' | ')+' |\n|'+LC.map(()=>' --- |').join('')+'\n';
+ return h+S.log.map(r=>'| '+LC.map(([k])=>k==='cost'&&!String(r.cost).trim()?'**Cost missing**':cell(r[k])).join(' | ')+' |').join('\n')+(S.log.length?'\n':'');
+}
+$('#log-add').onclick=()=>{S.log.push(Object.fromEntries(LC.map(c=>[c[0],''])));save();drawLog();$(`#log-${S.log.length-1}-decision`).focus()};
+const key=r=>(r.chosen+'|'+r.rejected).toLowerCase().trim();
+function importRows(rs,src){const have=new Set(S.log.map(key));const add=rs.filter(r=>!have.has(key(r)));S.log.push(...add);save();drawLog();say(`${add.length} row${add.length===1?'':'s'} imported from ${src}${rs.length-add.length?`; ${rs.length-add.length} already in the log were skipped`:''}.`)}
+$('#log-imp-ex').onclick=()=>importRows(DEC.map(d=>({decision:d[0],chosen:d[1],rejected:d[2],why:d[3],cost:d[4],evidence:''})),'the worked example');
+$('#log-imp-g').onclick=()=>{const all=S.stages.decision.rows.filter(filled);const ok=all.filter(r=>r.w.trim());importRows(ok.map(r=>({decision:'',chosen:r.x,rejected:r.y,why:r.z,cost:r.w,evidence:''})),'Guide stage 5');
+ if(all.length-ok.length)$('#statusbox').innerHTML+=`<p class="msg err"><strong>Not imported:</strong>${all.length-ok.length} Guide decision${all.length-ok.length===1?' has':'s have'} no cost (W).</p>`};
+$('#log-copy').onclick=()=>copyText(logMd(),$('#log-md'),'Decision log Markdown');
+
+/* ---------- export / clear / theme ---------- */
+function allMd(){
+ const o=[`# Engineer's thinking framework export`,'',`Problem: ${S.problem||'(not written)'}`,''];
+ STAGES.forEach((s,i)=>{const d=S.stages[s.id];o.push(`## Stage ${i+1}: ${s.name}`,'',`Question: ${s.q}`,'');
+  if(s.id==='outcome')o.push(`- Requested: ${cell(d.requested)}`,`- For: ${cell(d.who)}`,`- Cost of a wrong result: ${cell(d.cost)}`,`- Outcome sentence${d.frozen?' (frozen)':' (not frozen)'}: ${cell(d.sentence)}`);
+  else if(s.id==='story')o.push('Walkthrough order:','',...d.walk.split('\n').filter(x=>x.trim()).map((x,j)=>`${j+1}. ${x.trim()}`),'',`- Weakness I volunteer first: ${cell(d.weakness)}`,`- One next step: ${cell(d.next)}`);
+  else if(s.id==='decision')d.rows.filter(filled).forEach(r=>o.push(full(r,['x','y','z','w'])?`- ${sentence(r)}`:`- NOT ACCEPTED (missing ${['x','y','z','w'].filter(k=>!r[k].trim()).map(k=>k.toUpperCase()).join(', ')}): ${cell(r.x)} / ${cell(r.y)} / ${cell(r.z)}`));
+  else{d.rows.filter(filled).forEach(r=>o.push('- '+COLS[s.id].map(c=>`${c.label}: ${cell(r[c.k])||'—'}`).join('; ')));if(s.id==='proof')o.push('',`Method notes: ${cell(d.notes)}`,`Checks: prediction before measuring ${d.checks.before?'yes':'no'}; arithmetic re-done ${d.checks.arith?'yes':'no'}; units match ${d.checks.units?'yes':'no'}`)}
+  o.push('')});
+ o.push('## Decision log','',S.log.length?logMd():'(empty)','','## Clarifying questions ticked as asked','');
+ Object.entries(QB).forEach(([t,qs])=>qs.forEach((q,i)=>{if(S.asked[t+i])o.push(`- ${t}: ${q}`)}));
+ const c=calc(S.calc);o.push('','## Calculator','',...CI.map(x=>`- ${x.label}: ${S.calc[x.k]||'(blank)'} ${x.k==='limit'?(S.calc.limitUnit==='min'?'per minute':'per second'):x.unit} (${S.calc.kinds[x.k]})`),'');
+ if(c.ok)c.L.forEach(l=>o.push(`- ${l[0]} = ${l[2]} = ${fmt(l[3])} ${l[4]}`));
+ c.W.forEach(w=>o.push(`- WARNING: ${w}`));
+ if(S.notes.trim())o.push('','## Scratch notes','',S.notes);
+ return o.join('\n')+'\n';
+}
+$('#exportall').onclick=()=>{$('#exp-text').value=allMd();$('#exp-text').scrollTop=0;$('#exportbox').hidden=false;$('#exp-h').focus()};
+$('#exp-copy').onclick=()=>copyText($('#exp-text').value,$('#exp-text'),'Export');
+$('#exp-close').onclick=()=>{$('#exportbox').hidden=true;$('#exportall').focus()};
+$('#clearall').onclick=()=>{$('#clearbox').hidden=false;$('#clearno').focus()};
+$('#clearno').onclick=()=>{$('#clearbox').hidden=true;$('#clearall').focus()};
+$('#clearyes').onclick=()=>{const th=S.theme;S=fresh();S.theme=th;try{localStorage.removeItem(KEY)}catch(e){}save();$('#clearbox').hidden=true;renderAll();say('Everything cleared.');$('#clearall').focus()};
+const THEMES=['system','light','dark'];
+function applyTheme(){const t=S.theme;if(t==='system')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',t);$('#theme').textContent=`Theme: ${t}`}
+$('#theme').onclick=()=>{S.theme=THEMES[(THEMES.indexOf(S.theme)+1)%3];save();applyTheme()};
+
+function renderAll(){
+ $('#g-problem').value=S.problem;$('#pr-notes').value=S.notes;$('#c-guess').value=S.guess;
+ ['x','y','z','w'].forEach(k=>$('#tb-'+k).value=S.tb[k]);
+ T.i=0;T.left=S.dur[0]*60;T.done=false;stop();
+ drawStage(false);drawExample();drawTimer();drawQB();drawTB();drawCalcInputs();drawCalc();drawLog();applyTheme();
+}
+$('#shapekey').innerHTML='Key: '+['empty','started','answered'].map((t,i)=>`<span class="key">${SH[i]} ${t}</span>`).join('');
+renderAll();
+showTab(location.hash.slice(1)||'guide');
+window.__etf={calc,logMd,allMd,state:()=>S};
+}
+</script>
+</body>
+</html>
