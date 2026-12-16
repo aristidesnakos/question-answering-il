@@ -35,3 +35,25 @@ questions, about 2,960 answerable).
 What these numbers will not show, stated in advance: none of them measures the quality
 of a real model's answer. The mock answers by picking a sentence, so "answered" quality
 in mock mode is the extractive heuristic again.
+
+## Addendum A (written after the first full eval run, before this experiment was coded)
+
+The first run showed coverage does not separate SQuAD 2.0 answerable from unanswerable
+questions (balanced accuracy 0.50 at every threshold). But the gate's real product job is
+different: refusing questions about topics the corpus does not cover at all. The SQuAD
+eval never asks such a question, because every question was written against a passage in
+the index. New measurement, my addition (not in the brief):
+
+**Out-of-corpus refusal (leave one article out).** For each of the 35 articles, build the
+index without that article's passages and ask that article's answerable held-out
+questions. A correct system refuses them all. Report the share refused at the chosen
+threshold, and the share of in-corpus answerable questions kept, for comparison.
+
+| # | Metric | Prediction | Reasoning |
+|---|---|---|---|
+| 16 | Out-of-corpus refusal at the chosen threshold (0.45), coverage as specified (known terms only) | 0.25 | The topic word (e.g. "Normans") vanishes from the vocabulary when its article is removed, so it is dropped from coverage entirely; the remaining generic words ("country", "located") are found in some other passage, so coverage stays high. This is weakness D6 in numbers. |
+| 17 | Same, with a variant: unknown terms count in the denominator with the highest idf in the corpus | 0.60 refused out-of-corpus, in-corpus answerable kept falls by under 0.03 | Out-of-corpus questions lose their rarest words to the vocabulary, which now counts against them; in-corpus SQuAD questions were written from the passage, so they rarely contain words absent from the whole corpus. |
+
+The variant is reported as an experiment only. It is kept as the default only if, on the
+held-out half, it raises out-of-corpus refusal by at least 0.10 while in-corpus answerable
+kept drops by at most 0.03 (threshold re-chosen on the tuning half with rule D4).
