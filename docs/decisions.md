@@ -22,3 +22,19 @@ One entry per decision, in the order made, with the alternative rejected.
 - **Why:** the student framing prefers refusing to guessing, but a system that refuses most real questions is useless. 90% is a product judgment, written down before seeing the curve so it cannot be fitted to the result.
 - **Rejected:** maximising balanced accuracy (would pick whatever point is noisiest-best on a near-diagonal curve, and ignores that the two errors have different costs); hand-picking after looking at the curve.
 
+
+### D5. BM25 by hand over an inverted index, not vectors
+- **Decision:** tokenise on `[a-z0-9]+`, drop stopwords, BM25 (k1 1.5, b 0.75), title + text indexed, no stemming.
+- **Why:** 1,204 passages fit in memory; SQuAD questions reuse passage wording, so lexical retrieval is strong (recall@3 0.914 held-out); no model download, no GPU, runs on an 8 GB Mac; every score can be explained term by term.
+- **Rejected:** a vector index (embedding model download and memory, hard to explain a miss); stemming (would help "releases"/"release" mismatches but was not in the brief; noted as a cheap next step).
+
+### D6. Rerank the BM25 top 20 by score × coverage
+- **Decision:** coverage is the idf-weighted share of the question's known terms found in the passage; reorder the top 20 by BM25 × coverage.
+- **Why:** pushes up passages that contain all of the question's rare words over ones that repeat one word many times; coverage is also reused as the confidence signal, so one number does two jobs.
+- **Rejected:** a cross-encoder reranker (needs a model).
+- **Known weakness:** terms not in the corpus vocabulary are ignored, so a question with one known word and five unknown ones gets coverage 1.0 on any passage with that word.
+
+### D7. Gap measured on the ranking score, relative
+- **Decision:** for the pre-registered experiment, gap = (rank_score₁ − rank_score₂) / rank_score₁.
+- **Why:** BM25 scales vary with question length; a relative gap is comparable across questions.
+- **Rejected:** absolute BM25 gap.

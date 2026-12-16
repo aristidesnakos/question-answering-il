@@ -30,7 +30,6 @@ sys.path.insert(0, str(ROOT))
 
 from app.config import Settings  # noqa: E402
 from app.retrieval import BM25Index, load_squad  # noqa: E402
-from app.service import best_sentence, build_service  # noqa: E402
 
 SEED = 0
 DATA = ROOT / "data" / "dev-v2.0.json"
@@ -84,8 +83,8 @@ def gate_features(idx: BM25Index, qs: list[dict]) -> list[dict]:
     for q in qs:
         hits = idx.search(q["question"], top_k=3)
         cov = hits[0].coverage if hits else 0.0
-        if len(hits) >= 2 and hits[0].score > 0:
-            gap = (hits[0].score - hits[1].score) / hits[0].score
+        if len(hits) >= 2 and hits[0].rank_score > 0:
+            gap = (hits[0].rank_score - hits[1].rank_score) / hits[0].rank_score
         else:
             gap = 1.0 if hits else 0.0
         rows.append({"answerable": not q["impossible"], "coverage": cov, "gap": gap})
@@ -132,6 +131,8 @@ def gap_experiment(tune_rows: list[dict], held_rows: list[dict], baseline_t: flo
 
 
 def degraded_quality(idx: BM25Index, qs: list[dict]) -> dict:
+    from app.service import best_sentence
+
     n = good = top1 = 0
     for q in qs:
         if q["impossible"]:
@@ -148,6 +149,8 @@ def degraded_quality(idx: BM25Index, qs: list[dict]) -> dict:
 
 
 def citation_validity(passages, qs: list[dict], threshold: float) -> dict:
+    from app.service import build_service
+
     settings = dataclasses.replace(Settings(), mock_mode="ok", min_score=threshold, cache_max_items=0)
     svc = build_service(passages, settings)
 
@@ -172,6 +175,8 @@ def citation_validity(passages, qs: list[dict], threshold: float) -> dict:
 
 
 def ari_set(idx: BM25Index, threshold: float) -> dict:
+    from app.service import best_sentence
+
     if not ARI.exists():
         return {"n": 0, "note": "data/eval_ari.jsonl missing"}
     rows = [json.loads(line) for line in ARI.read_text().splitlines() if line.strip()]
@@ -197,6 +202,7 @@ def footprint_child() -> None:
     from fastapi.testclient import TestClient
 
     from app.main import create_app
+    from app.service import build_service
 
     rss = lambda: resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024 * 1024 if sys.platform == "darwin" else 1024)
     rss_imports = rss()
