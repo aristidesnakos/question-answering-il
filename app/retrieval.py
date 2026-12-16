@@ -107,3 +107,17 @@ def load_squad(path: Path) -> tuple[list[Passage], list[dict]]:
                     "answers": [a["text"] for a in qa.get("answers", [])],
                 })
     return passages, questions
+
+
+SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(“])")
+
+
+def split_sentences(text: str) -> list[str]:
+    return [s.strip() for s in SENTENCE_SPLIT.split(text) if s.strip()]
+
+
+def best_sentence(text: str, question: str) -> str:
+    """The sentence sharing the most unique question terms; earliest wins ties."""
+    q = set(tokenize(question))
+    sentences = split_sentences(text) or [text.strip()]
+    return max(sentences, key=lambda s: len(q & set(tokenize(s))))  # max() keeps the first maximum
