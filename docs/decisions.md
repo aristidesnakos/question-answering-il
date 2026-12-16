@@ -7,10 +7,10 @@ One entry per decision, in the order made, with the alternative rejected.
 - **Why:** the build environment's network blocks `rajpurkar.github.io`; the repo is the site's own source, and the checksum proves the file is identical.
 - **Rejected:** asking for the host to be allow-listed (slower, and adds nothing given the checksum); committing a copy without a provenance check.
 
-### D2. Do not commit the 4.4 MB dataset
-- **Decision:** `data/dev-v2.0.json` is gitignored; the fetch script recreates it.
-- **Why:** keeps the repo small and makes provenance explicit; tests never need it.
-- **Rejected:** committing it (allowed by CC BY-SA with attribution, but bloats every clone).
+### D2. Commit the 4.4 MB dataset (reversed)
+- **First decision:** gitignore `data/dev-v2.0.json`; the fetch script recreates it.
+- **Reversed** after the product owner required that the project run with no internet access at all. The file is now committed (CC BY-SA 4.0 permits this with attribution, given in the README). `fetch_data.py` no longer downloads when the file exists; it only verifies the counts.
+- **Trade-off:** every clone is 4.4 MB larger.
 
 ### D3. Split by question, not by article
 - **Decision:** shuffle all 11,873 questions with seed 0; first half is tuning, second half held-out.

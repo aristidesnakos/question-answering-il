@@ -53,7 +53,7 @@ def inspect() -> dict:
 
 
 if __name__ == "__main__":
-    if not DEST.exists():
+    if not DEST.exists():  # the file is committed; this only runs if it was deleted
         download()
     counts = inspect()
     for k, v in counts.items():

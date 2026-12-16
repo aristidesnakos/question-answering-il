@@ -18,14 +18,32 @@ asks for explanations from the source, not new content.
 
 ## Run it
 
-Python 3.11+. Dependencies: fastapi, uvicorn, httpx, pytest, pytest-asyncio.
+Python 3.11+ (macOS's built-in `python3` is older; use one from python.org or Homebrew).
+Dependencies: fastapi, uvicorn, httpx, pytest, pytest-asyncio.
+
+**No internet needed at run time.** The dataset is committed, the model is an in-process
+mock, and the page loads nothing external. The only online step is installing the five
+packages once. To prepare a fully offline machine, download the packages on a connected
+machine with the same OS and Python version, then copy the folder over:
 
 ```bash
-pip install -r requirements.txt
+pip download -r requirements.txt -d wheels
 ```
 
 ```bash
-python scripts/fetch_data.py        # downloads SQuAD 2.0 dev (4.4 MB), checks sha256 and counts
+pip install --no-index --find-links wheels -r requirements.txt
+```
+
+Verified offline: tests, data check, `ask.py --demo`, `eval.py` and the server with its page
+all ran inside a Linux network namespace with no network interfaces (an outbound
+connection failed with "network unreachable").
+
+```bash
+python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
+```
+
+```bash
+python scripts/fetch_data.py        # verifies the committed dataset (sha256 and counts); downloads only if missing
 ```
 
 ```bash
@@ -274,8 +292,8 @@ SQuAD 2.0 dev set (Rajpurkar, Jia and Liang, 2018), from
 `https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v2.0.json`. The SQuAD explorer
 home page states the dataset is distributed under **CC BY-SA 4.0**; I read that text in
 the site's source template (`views/index.pug` in `rajpurkar/SQuAD-explorer`). The build
-environment blocked `github.io`, so `fetch_data.py` falls back to the same file in that
-GitHub repository and checks its sha256. The data file is not committed.
+environment blocked `github.io`, so the file was fetched from the same GitHub repository
+and its sha256 checked. The file is committed so the project runs offline.
 
 ## How AI was used
 
