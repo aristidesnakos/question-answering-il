@@ -1,14 +1,25 @@
 # Study question answering over SQuAD 2.0
 
-A small question-answering service. A student asks a question; the service finds the
-passage it is based on and answers from it, shows that passage, and says plainly when it
-cannot answer or when it is running in a degraded mode.
+## What this repo is for
 
-> **The model is mocked.** No AI runs anywhere in this project. The "model" is an
-> in-process fake that speaks the OpenAI chat-completions format and answers by picking
-> a sentence from the first passage. The evaluation measures retrieval, the confidence
-> gate, citation checking and the extractive fallback, **not** the quality of a real
-> model's answers. See [What a real model would need measured](#what-a-real-model-would-need-measured).
+A small question-answering service built as a take-home for a Full Stack Software
+Engineer interview (K-12 education software). A student types a question; the service
+finds the passage in its study material that the answer comes from, answers from that
+passage, and **always shows the passage**. When it cannot answer, it says so plainly
+instead of guessing; when the model is slow or down, it still returns a quoted, sourced
+sentence and says it is running in a degraded mode.
+
+The point of the repo is less the answers than the engineering around them: how the
+system behaves when things go wrong, how each claim about it is backed by a test or a
+measurement, and how it would map onto AWS. The study material is the SQuAD 2.0 dev set
+(Wikipedia paragraphs, CC BY-SA 4.0).
+
+> **The model is mocked.** No AI runs anywhere in this project, and it needs no internet
+> at run time. The "model" is an in-process fake that speaks the OpenAI chat-completions
+> format and answers by picking a sentence from the first passage. The evaluation
+> measures retrieval, the confidence gate, citation checking and the extractive fallback,
+> **not** the quality of a real model's answers. See
+> [What a real model would need measured](#what-a-real-model-would-need-measured).
 
 Product framing (**my assumption, not in the brief**): the user is a student studying
 alone. A wrong answer is costly because no teacher stands between the student and it, so
@@ -16,51 +27,96 @@ the system prefers "I can't answer that" to a guess and always shows the source 
 To protect privacy and academic integrity, it never logs question text, and the prompt
 asks for explanations from the source, not new content.
 
-## Run it
+## Design at a glance
 
-**One command on a Mac** (also works on Linux): finds Python 3.11+, creates `.venv`, installs
-the packages, runs the dataset check, tests, terminal demo and evaluation, starts the real
-server and checks it over HTTP, then prints a PASS/FAIL table and exits non-zero on any failure.
-
-```bash
-bash scripts/mac_test.sh
+```
+ student ──► POST /ask ──► validate ──► cache? ──► find passages ──► confident enough? ──► model ──► check citations ──► answer + sources
+                                         │ hit                          │ no                 │ fails / no valid citation
+                                         ▼                              ▼                    ▼
+                                    cached answer                  "no_answer"         "degraded": best sentence
+                                                                (model never called)    quoted from the top passage
 ```
 
-Options: `--quick` skips the 30 s full evaluation; `--serve` leaves the server running
-afterwards and opens the study page. Logs go to `.mac_test_logs/`.
+- **Find passages:** a hand-written BM25 keyword search over the 1,204 paragraphs, reranked
+  by *coverage*: how much of the question's (rare-word-weighted) vocabulary a passage
+  contains. The top 3 are kept. No vector database, no model download.
+- **Confidence gate:** if the best passage's coverage is below 0.40, answer `no_answer`
+  without calling the model. This catches off-topic questions cheaply.
+- **Model, guarded:** an 8 s timeout, one retry, and a circuit breaker that stops calling a
+  failing model for 30 s. Every failure (timeout, HTTP 503/429, bad JSON, empty reply)
+  becomes a named reason.
+- **Untrusted output:** the model must cite passages as `[1]`, `[2]`. Citations to passages
+  that were not retrieved are removed; an answer with no valid citation is not shown.
+- **Degraded mode:** whenever the model cannot be trusted or reached, the student gets the
+  best-matching sentence of the top passage, with that passage, and a clear notice.
+- **Three outcomes**, all HTTP 200: `answered`, `no_answer`, `degraded` (details below).
+- **Cache** for 5 minutes, keyed by the normalised question; degraded answers are never
+  cached. **Logs** hold request id, status and timing only, never the question.
+- **Evaluation first:** predictions were written before any code, tests were committed
+  failing, thresholds were tuned on one half of the data and reported on the other.
 
-The steps it runs, one by one:
+| Code | Role |
+|---|---|
+| `app/retrieval.py` | tokeniser, BM25 index, coverage, sentence picker, dataset loader |
+| `app/llm.py` | model interface, mock model server, chat client, timeout/retry/circuit breaker |
+| `app/service.py` | the pipeline: validation, cache, gate, prompt, citation check, fallback |
+| `app/cache.py` | TTL + LRU cache (the interface Redis would sit behind) |
+| `app/main.py` | HTTP API (`/ask`, `/healthz`, `/readyz`) and the study page at `/` |
+| `app/static/index.html` | accessible single-file study page |
+| `scripts/` | `mac_test.sh` (one-command check), `ask.py` (terminal demo), `eval.py` (evaluation), `fetch_data.py` (dataset check) |
+| `tests/test_qa.py` | 25 offline tests on a three-passage corpus |
+| `docs/` | decision log, predictions, results, AI usage record |
 
-Python 3.11+ (macOS's built-in `python3` is older; use one from python.org or Homebrew).
-Dependencies: fastapi, uvicorn, httpx, pytest, pytest-asyncio.
+## Test it locally
 
-**No internet needed at run time.** The dataset is committed, the model is an in-process
-mock, and the page loads nothing external. The only online step is installing the five
-packages once. To prepare a fully offline machine, download the packages on a connected
-machine with the same OS and Python version, then copy the folder over:
+**You need:** macOS or Linux, Python 3.11 or newer, and internet **once** to install five
+packages. macOS's built-in `python3` is too old; install one with `brew install python@3.12`
+or from python.org. Nothing else: the dataset is in the repo, and the model is a mock.
+
+### One command
 
 ```bash
-pip download -r requirements.txt -d wheels
+git clone https://github.com/aristidesnakos/question-answering-il
 ```
 
 ```bash
-pip install --no-index --find-links wheels -r requirements.txt
+cd question-answering-il && bash scripts/mac_test.sh
 ```
 
-Verified offline: tests, data check, `ask.py --demo`, `eval.py` and the server with its page
-all ran inside a Linux network namespace with no network interfaces (an outbound
-connection failed with "network unreachable").
+It finds a suitable Python, creates `.venv`, installs the packages, then runs the dataset
+check, the tests, the terminal demo and the full evaluation. It starts the real server,
+checks it over HTTP (answer with source, off-topic refusal, cache hit, 400/413/422 errors,
+no question text in the log), and ends with a table like this:
+
+```
+Python >= 3.11               PASS  Python 3.12.x
+Packages                     PASS  installed
+Dataset check                PASS  0s
+Unit tests (offline)         PASS  1s
+Terminal demo                PASS  5s
+Evaluation (full)            PASS  30s
+Real server + HTTP checks    PASS  port 8765, ~70 MB resident
+No question text in logs     PASS  checked server.log
+All checks passed.
+```
+
+It exits non-zero if anything fails; logs are in `.mac_test_logs/`.
+
+- `bash scripts/mac_test.sh --quick` skips the 30 s evaluation.
+- `bash scripts/mac_test.sh --serve` leaves the server running and opens the study page.
+
+### Step by step
 
 ```bash
-python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
+python3.12 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 ```
 
 ```bash
-python scripts/fetch_data.py        # verifies the committed dataset (sha256 and counts); downloads only if missing
+python scripts/fetch_data.py        # checks the committed dataset: 35 articles, 1,204 passages, 11,873 questions
 ```
 
 ```bash
-python -m pytest -q                 # 24 offline tests, three-passage corpus, under 1 s
+python -m pytest -q                 # 25 offline tests, under 1 s
 ```
 
 ```bash
@@ -79,11 +135,11 @@ python scripts/ask.py --mode http_503 "When was the British East India Company e
 uvicorn --factory app.main:create_app --port 8000
 ```
 
+Then open `http://localhost:8000/` for the study page, or call the API:
+
 ```bash
 curl -s -X POST localhost:8000/ask -H 'content-type: application/json' -d '{"question": "When was the British East India Company established?"}'
 ```
-
-Then open `http://localhost:8000/` for the study page (below).
 
 ```bash
 QA_MOCK_MODE=http_503 uvicorn --factory app.main:create_app --port 8000   # serve with a failing model
@@ -97,7 +153,20 @@ Mock modes (`QA_MOCK_MODE` or `--mode`): `ok`, `declines`, `no_citation`, `bad_c
 `slow`, `http_503`, `http_429`, `malformed_json`, `empty_choices`. Other settings are in
 `app/config.py` (all `QA_*` environment variables).
 
-## Pipeline
+### Fully offline machines
+
+Only the package install needs internet. For a machine with none at all, download the
+packages on a connected machine with the same OS and Python version, copy the `wheels`
+folder over, and `mac_test.sh` will install from it automatically:
+
+```bash
+pip download -r requirements.txt -d wheels
+```
+
+Verified offline: tests, dataset check, demo, evaluation and the server with its page all
+ran inside a Linux network namespace with no network interfaces.
+
+## Pipeline in detail
 
 ```
 POST /ask -> validate -> cache -> BM25 retrieve (top 20) -> rerank by score x coverage -> keep top 3
@@ -108,15 +177,6 @@ POST /ask -> validate -> cache -> BM25 retrieve (top 20) -> rerank by score x co
                   v
             extractive fallback: best sentence of top passage + [1] -> "degraded"
 ```
-
-| File | Role |
-|---|---|
-| `app/retrieval.py` | tokeniser, stopwords, hand-written BM25 over an inverted index, coverage, sentence picker, SQuAD loader |
-| `app/llm.py` | `Completion`/`LLMError`, mock chat server, chat client, `CircuitBreaker`, `GuardedLLM` |
-| `app/service.py` | validation, cache, gate, prompt, citation check, fallback |
-| `app/cache.py` | TTL + LRU cache (the interface Redis would sit behind) |
-| `app/main.py` | `POST /ask`, `GET /healthz`, `GET /readyz`, metadata-only logging, the study page |
-| `scripts/` | `fetch_data.py`, `ask.py` (terminal demo), `eval.py` (evaluation) |
 
 ### Response
 
