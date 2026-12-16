@@ -65,7 +65,7 @@ asks for explanations from the source, not new content.
 | `app/static/index.html` | accessible single-file study page |
 | `scripts/` | `mac_test.sh` (one-command check), `ask.py` (terminal demo), `eval.py` (evaluation), `fetch_data.py` (dataset check) |
 | `tests/test_qa.py` | 25 offline tests on a three-passage corpus |
-| `docs/` | decision log, predictions, results, AI usage record |
+| `docs/` | decision log, predictions, results, AI usage record, `architecture.html` (AWS walkthrough deck) |
 
 ## Test it locally
 
@@ -333,6 +333,12 @@ model was run.** Before relying on one, I would measure:
    tokens per question with three passages, as characters ÷ 4; a real tokenizer will differ).
 
 ## AWS deployment (theory only, nothing deployed)
+
+Visual walkthrough: open `docs/architecture.html` in a browser (works offline, falls back to
+system fonts). Pick a situation (cache miss, cache hit, off-topic, model down, teacher fixes
+a passage) and step through it; each hop names the repo code that does that job today.
+It also covers in-process cache vs Redis, versioned cache keys, and Redis vs Aurora.
+
 
 - **Compute:** the FastAPI app in a container on **ECS Fargate** behind an **ALB**, at least
   two tasks across availability zones; `/healthz` for liveness, `/readyz` for target health.
